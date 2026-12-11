@@ -1,0 +1,28 @@
+JALANKAN BOT DI TERMUX
+
+PENTING: bot hanya boleh hidup di SATU tempat (panel ATAU Termux).
+Kalau dua-duanya hidup, Telegram error 409 dan data saldo jadi beda.
+
+PINDAH DARI PANEL
+1. Stop bot di panel.
+2. Ambil backup .zip TERBARU dari chat bot (/backup).
+3. Salin setting.js dan server2.js asli (backup tidak menyertakannya).
+
+PASANG (Termux dari F-Droid)
+  pkg update -y
+  pkg install -y nodejs-lts unzip
+  termux-setup-storage
+  mkdir -p ~/bot && cd ~/bot
+  unzip -o /sdcard/Download/NAMA-BACKUP.zip
+  cp /sdcard/Download/setting.js /sdcard/Download/server2.js .
+  bash termux.sh
+
+AGAR TETAP HIDUP
+- Pengaturan HP > Baterai > Termux > Tanpa batasan.
+- Jangan geser tutup Termux. HP harus menyala dan ada internet.
+- Hidup otomatis setelah HP restart: pasang Termux:Boot, buka sekali, lalu
+  mkdir -p ~/.termux/boot && cp ~/bot/termux-boot.sh ~/.termux/boot/
+
+KEMBALI KE PANEL
+Stop Termux (CTRL+C), /backup dulu sebelum stop, lalu pindahkan data/database.json ke panel.
+Bila memakai Termux:Boot, hapus ~/.termux/boot/termux-boot.sh
