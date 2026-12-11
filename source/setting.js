@@ -9,22 +9,22 @@ export default {
   adminWa: '', // contoh: '6281234567890' (tampil di menu Bantuan)
 
   telegram: {
-    token: '9037925360:AAHF9i1YzQrdURcR9NPfatWMXAku6iOomVE',
+    token: process.env.TG_BOT_TOKEN || '',
   },
 
   // ID Telegram pemilik (bisa lebih dari satu). Lihat ID Anda lewat @userinfobot
-  owners: ['1860958797'],
+  owners: ['5371803364'],
 
   // Web OTP: API key dari menu Profil / Dokumentasi API di web OTP
   otp: {
     baseUrl: 'https://www.ditznesia.com',
-    apikey: '5a39d9db5bdd999e9cd8d6b8e70c4b9a',
+    apikey: process.env.OTP_APIKEY || process.env.DITZNESIA_API_KEY || process.env.DITZNESIA_APIKEY || '',
   },
 
   // Dipay: API key dari menu Integrasi & Akun di Dipay
   dipay: {
     baseUrl: 'https://www.dipayuk.com',
-    apikey: 'dp_99d28a696845ef89add95af87339a5da9c3ae3929008a04a',
+    apikey: process.env.DIPAY_APIKEY || '',
   },
 
   // Untung tetap per nomor (Rp). Harga jual = harga web OTP + markup
@@ -73,7 +73,7 @@ export default {
   // Bisa juga diisi lewat environment CLOUDFLARE_TUNNEL_TOKEN atau file
   // ~/.cloudflared/yatoshi-tunnel.token / .hostname (environment menang).
   tunnel: {
-    token: 'eyJhIjoiY2YyNjlmODk4YzRjMTZhZGE1Y2Q0MzUzYzhlODk4OTkiLCJ0IjoiYzEzNTE5MDctMWQ0MS00ZDMzLTgzN2MtNjc1ZTkxYjg0N2JlIiwicyI6IlpXTmxaVE14TldZdE1HWTNNeTAwTnpabUxXRmlOR0V0Wm1GaFpqUmxPREprTlRrMSJ9',
+    token: process.env.TUNNEL_TOKEN || '',
     hostname: 'nokos.ternakmail.web.id',
   },
 

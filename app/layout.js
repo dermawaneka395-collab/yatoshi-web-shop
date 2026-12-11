@@ -3,10 +3,28 @@ import '../styles/motion.css';
 import '../styles/app.css';
 import Analitik from '../components/Analitik.jsx';
 
+const SITUS = (process.env.APP_URL || 'https://yatoshi-jasaotp-shop.web.id').replace(/\/$/, '');
+const JUDUL = 'Yatoshi Shop ID | OTP WhatsApp, Topup & Suntik Sosmed Murah';
+const DESKRIPSI = 'Nomor OTP WhatsApp, Telegram, dan Shopee murah. Deposit QRIS, kode OTP masuk otomatis ke dasbor.';
+
 export const metadata = {
-  title: 'Yatoshi shop id: nomor OTP & saldo',
-  description: 'Beli nomor OTP murah, deposit QRIS, kelola saldo dalam satu tempat. Dan Otp Masuk dalam hitungan detik tanpa Hambatan 🚀',
+  metadataBase: new URL(SITUS),
+  title: { default: JUDUL, template: '%s | Yatoshi Shop ID' },
+  description: DESKRIPSI,
+  applicationName: 'Yatoshi Shop ID',
+  alternates: { canonical: '/' },
+  openGraph: {
+    title: JUDUL,
+    description: DESKRIPSI,
+    url: SITUS,
+    siteName: 'Yatoshi Shop ID',
+    locale: 'id_ID',
+    type: 'website',
+    images: [{ url: '/assets/banner.jpg', width: 1200, height: 630, alt: 'Yatoshi Shop ID' }],
+  },
+  twitter: { card: 'summary_large_image', title: JUDUL, description: DESKRIPSI, images: ['/assets/banner.jpg'] },
   icons: { icon: '/favicon.svg' },
+  robots: { index: true, follow: true },
 };
 
 // Pasang tema (hitam/putih) sebelum halaman tampil, supaya tidak ada kedipan warna.

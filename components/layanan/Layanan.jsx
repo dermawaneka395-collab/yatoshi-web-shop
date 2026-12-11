@@ -7,6 +7,7 @@ import { useGuard } from '../../lib/client-auth';
 import { useSitus, linkAman } from '../../lib/situs';
 import Ssm from './Ssm.jsx';
 import Topup from './Topup.jsx';
+import OtpWa from './OtpWa.jsx';
 
 const NOKOS = ['nokos-web-1', 'nokos-web-2', 'nokos-web-3'];
 
@@ -102,6 +103,12 @@ export default function Layanan({ slug }) {
   } else if (slug === 'ssm') {
     judul = 'SSM';
     isi = <Ssm />;
+  } else if (slug === 'app-premium') {
+    judul = 'App Premium';
+    isi = <Segera judul="App Premium" teks="Layanan app premium sedang disiapkan. Pantau terus, akan tampil di sini." />;
+  } else if (slug === 'otp-wa') {
+    judul = 'OTP WhatsApp';
+    isi = <OtpWa />;
   } else if (slug === 'topup-game') {
     judul = 'Topup game';
     isi = <Topup />;

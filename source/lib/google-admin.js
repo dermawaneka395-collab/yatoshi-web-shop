@@ -80,5 +80,6 @@ export async function profilDariKodeGoogle(code, hostHint = '') {
   if (klaim.aud !== k.clientId) throw new Error('Verifikasi Google gagal.');
   if (!klaim.exp || klaim.exp * 1000 < Date.now()) throw new Error('Verifikasi Google gagal.');
   if (klaim.email_verified !== true) throw new Error('Email Google belum diverifikasi.');
-  return { email: String(klaim.email || '').toLowerCase(), nama: String(klaim.name || '').trim().slice(0, 40) };
+  const foto = String(klaim.picture || '');
+  return { email: String(klaim.email || '').toLowerCase(), nama: String(klaim.name || '').trim().slice(0, 40), foto: /^https:\/\//.test(foto) ? foto.slice(0, 300) : '' };
 }

@@ -12,15 +12,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Disimpan ke data/sessions.json (terpisah dari database.json, jadi tidak ikut backup Telegram).
 // Dulu disimpan di memori: setiap restart/deploy membuat semua user terlempar keluar.
 const SESSION_TTL = 30 * 24 * 3600 * 1000;
-function buatSesiStore(dataFile) {
-  const file = path.join(path.dirname(dataFile), 'sessions.json');
+function buatSesiStore(dataFile, nama = 'sessions.json', ttl = SESSION_TTL) {
+  const file = path.join(path.dirname(dataFile), nama);
   let isi = {};
   let dibuang = 0;
   try {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     const kini = Date.now();
     for (const [t, v] of Object.entries(raw || {})) {
-      if (v && kini - v.dibuat <= SESSION_TTL) isi[t] = v; else dibuang++;
+      if (v && kini - v.dibuat <= ttl) isi[t] = v; else dibuang++;
     }
   } catch { /* belum ada file: mulai kosong */ }
   let tunda = null;
@@ -87,6 +87,7 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
       uid: String(uid),
       name: u.name || (akun && akun.nama) || 'Pengguna',
       profilLengkap: !!u.profilLengkap,
+      avatar: u.avatar || '',
       username: u.username || '',
       avatar: (u.name || (akun && akun.nama) || 'Y').trim().slice(0, 1).toUpperCase(),
       balance: Number(u.balance || 0),
@@ -180,8 +181,9 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
   // Website -> https://t.me/<bot>?start=web_<token>
   // Bot menerima token itu, lalu memberi kode OTP ke user lewat chat Telegram.
   // Kode itu dimasukkan user di website untuk menyelesaikan login.
-  const TGLINKS = new Map();   // token -> { dibuat, uid, dipakai }
+  // Disimpan ke data/tg-login.json supaya link login tidak hilang saat deploy/restart.
   const TGTTL = 15 * 60 * 1000;
+  const TGLINKS = buatSesiStore(dataFile, 'tg-login.json', TGTTL);   // token -> { dibuat, uid, otp }
 
   function mintaLoginTelegram() {
     const token = tokenBaru();
@@ -205,6 +207,7 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
     r.uid = String(uid);
     r.otp = String(Math.floor(100000 + Math.random() * 900000));
     r.otpDibuat = Date.now();
+    TGLINKS.set(String(token || ''), r); // simpan perubahan ke file
     // Simpan kode di akun web supaya bisa dicocokkan
     const email = 'tg_' + r.uid;
     D.webAccounts[email] = D.webAccounts[email] || { uid: String(uid), sandi: null, nama: '', dibuat: Date.now(), telegram: String(uid) };
@@ -628,7 +631,7 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
     return r.n > maks;
   }
 
-  const layananLain = buatLayananLain({ D, db });
+  const layananLain = buatLayananLain({ D, db, markup: () => Math.max(0, Math.round(Number(D.meta?.setelan?.markup ?? setting.markup) || 0)) });
 
   // ---------- login admin: email + sandi khusus, atau Google (Gmail yang diizinkan) ----------
   const STATE_GOOGLE = new Map();   // state OAuth -> kedaluwarsa
@@ -647,13 +650,14 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
     return { token, uid: 'admin', nama: 'Admin', role: 'admin' };
   }
   // Akun user dari Google: pakai akun web yang emailnya sama, atau buat baru (tanpa sandi).
-  function sesiUser(email, nama) {
+  function sesiUser(email, nama, foto = '') {
     let a = akunWeb(email);
     if (!a) {
       const uid = 'web_' + crypto.randomBytes(6).toString('hex');
       const namaTampil = (nama || 'Pengguna').slice(0, 40);
       D.users[uid] = D.users[uid] || { id: uid, name: namaTampil, balance: 0, joined: Date.now(), spent: 0 };
       if (setuju) setuju(uid);
+      D.users[uid].avatar = foto || '';
       D.webAccounts[email] = { uid, sandi: null, nama: namaTampil, dibuat: Date.now(), telegram: null, via: 'google' };
       db.save();
       a = D.webAccounts[email];
@@ -688,7 +692,7 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
     try { profil = await profilDariKodeGoogle(code, hostHint); }
     catch (e) { console.error('[google-admin]', e.message); return redirect(res, URL_MASUK_GOOGLE() + '#gagal=verifikasi'); }
     // Gmail admin -> panel admin. Gmail lain -> akun user (dibuat otomatis kalau belum ada).
-    const sesi = emailAdminDiizinkan(profil.email) ? sesiAdmin(profil.email) : sesiUser(profil.email, profil.nama);
+    const sesi = emailAdminDiizinkan(profil.email) ? sesiAdmin(profil.email) : sesiUser(profil.email, profil.nama, profil.foto);
     const kode = tokenBaru();
     KODE_ADMIN.set(kode, { ...sesi, exp: Date.now() + 60000 });
     return redirect(res, URL_MASUK_GOOGLE() + '#kode=' + kode);
@@ -697,11 +701,13 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
     ...layananLain,
 
     'POST /api/auth/admin': async (body) => {
-      const email = String(body.email || '').trim().toLowerCase();
-      if (!emailAdminDiizinkan(email) || !cekSandiAdmin(body.sandi)) {
-        return { ok: false, error: 'Email atau sandi admin salah.' };
+      const id = String(body.id || body.email || '').trim().toLowerCase().slice(0, 80);
+      const idAdmin = String(process.env.ADMIN_ID || '').trim().toLowerCase();
+      const boleh = (idAdmin && id === idAdmin) || emailAdminDiizinkan(id);
+      if (!id || !boleh || !cekSandiAdmin(body.sandi)) {
+        return { ok: false, error: 'ID atau sandi admin salah.' };
       }
-      return { ok: true, ...sesiAdmin(email) };
+      return { ok: true, ...sesiAdmin(id) };
     },
 
     'POST /api/auth/admin/tukar': async (body) => {
@@ -736,6 +742,19 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
       const r = simpanSitus(body);
       if (r.error) return { ok: false, error: r.error };
       return r;
+    },
+
+    'POST /api/profil/foto': async (body, ctx) => {
+      if (!ctx.uid) return { ok: false, error: 'Masuk dulu.' };
+      const u = D.users[ctx.uid];
+      if (!u) return { ok: false, error: 'Akun tidak ditemukan.' };
+      if (body.hapus) { u.avatar = ''; db.save(); return { ok: true, avatar: '' }; }
+      const data = String(body.dataUrl || '');
+      if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(data)) return { ok: false, error: 'Foto harus PNG, JPG, atau WEBP.' };
+      if (data.length > 300000) return { ok: false, error: 'Ukuran foto maksimal sekitar 200 KB. Kecilkan dulu.' };
+      u.avatar = data;
+      db.save();
+      return { ok: true, avatar: data };
     },
 
     'POST /api/profil': async (body, ctx) => {
@@ -808,6 +827,16 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
       return { ok: true, layanan: list };
     },
 
+    // Pesanan terbaru dari data asli, disamarkan. Tidak menampilkan nama, akun, atau nomor utuh.
+    'GET /api/feed-pesanan': async () => {
+      const samar = (n) => { const d = String(n || '').replace(/\D/g, ''); return d.length > 6 ? d.slice(0, 4) + '***' + d.slice(-2) : '***'; };
+      const list = Object.values(D.orders || {})
+        .filter((o) => o && o.created && o.service && o.status !== 'cancel' && o.status !== 'refund')
+        .sort((a, b) => (b.created || 0) - (a.created || 0))
+        .slice(0, 10)
+        .map((o) => ({ layanan: String(o.service), negara: String(o.country || ''), nomor: samar(o.number || o.phone), waktu: Number(o.created) }));
+      return { ok: true, pesanan: list };
+    },
     'GET /api/dashboard': async (_b, ctx) => ({ ok: true, ...ringkasan(ctx.uid) }),
 
     'POST /api/order': async (body, ctx) => {

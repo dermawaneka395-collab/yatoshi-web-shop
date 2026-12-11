@@ -9,6 +9,7 @@ import NamaModal from './NamaModal.jsx';
 import Sapaan from './Sapaan.jsx';
 import BottomNav from './BottomNav.jsx';
 import AksiCepat from './AksiCepat.jsx';
+import LiveFeed from './LiveFeed.jsx';
 
 export default function AppShell({ title, railLabel, rail, foot, right, notif = 0, balance = 0, session, pengguna = false, banner = false, children, mainClass = 'app-main' }) {
   const [open, setOpen] = useState(false);
@@ -38,6 +39,7 @@ export default function AppShell({ title, railLabel, rail, foot, right, notif = 
         <main className={mainClass} id="main">
           {banner ? <Banner /> : null}
           {pengguna ? <Sapaan /> : null}
+          {pengguna ? <LiveFeed /> : null}
           {children}
         </main>
       </div>

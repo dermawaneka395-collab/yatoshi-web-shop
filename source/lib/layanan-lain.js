@@ -7,7 +7,9 @@
 const BASE = (process.env.DITZNESIA_BASE || 'https://www.ditznesia.com/api/dev').replace(/\/$/, '');
 const MARKUP = Math.max(0, Number(process.env.LAYANAN_MARKUP_PERSEN ?? 20) || 0);
 
-export function buatLayananLain({ D, db }) {
+export function buatLayananLain({ D, db, markup: markupDariSetelan = () => 0 }) {
+  D.otpwa = D.otpwa || {};
+  D.otpwaTahan = D.otpwaTahan || {};
   D.layananLain = D.layananLain || { smm: [], tp: [] };
   const sibuk = new Set(); // kunci per user: cegah double-klik membuat order dobel
 
@@ -15,23 +17,22 @@ export function buatLayananLain({ D, db }) {
   async function panggil(jalur, params = {}) {
     // Terima dua penulisan nama: DITZNESIA_API_KEY (benar) dan DITZNESIA_APIKEY (sering salah ketik di Railway).
     const key = (process.env.DITZNESIA_API_KEY || process.env.DITZNESIA_APIKEY || '').trim();
-    if (!key) throw new Error('Layanan ini belum dikonfigurasi. Hubungi admin.');
+    if (!key) { console.error('[layanan] DITZNESIA_API_KEY kosong'); throw new Error('Maaf, layanan ini sementara tidak tersedia. Silakan coba lagi kembali.'); }
     const q = new URLSearchParams({ apikey: key });
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') q.set(k, String(v));
     let r;
     try {
       r = await fetch(`${BASE}${jalur}?${q}`, { signal: AbortSignal.timeout(25000), headers: { accept: 'application/json' } });
     } catch {
-      const e = new Error('Layanan sedang tidak bisa dihubungi. Coba lagi sebentar.');
+      const e = new Error('Maaf, layanan ini sementara tidak tersedia. Silakan coba lagi kembali.');
       e.jaringan = true;
       throw e;
     }
     let j = null;
     try { j = await r.json(); } catch { j = null; }
     if (!r.ok || (j && !Array.isArray(j) && j.error)) {
-      const pesan = (j && (j.error || j.message)) || `Layanan menolak permintaan (kode ${r.status}).`;
       console.error('[layanan]', jalur, r.status, JSON.stringify(j || {}).slice(0, 200));
-      const e = new Error(String(pesan).slice(0, 200));
+      const e = new Error('Maaf, layanan ini sementara tidak tersedia. Silakan coba lagi kembali.');
       e.dariProvider = true;
       throw e;
     }
@@ -218,5 +219,93 @@ export function buatLayananLain({ D, db }) {
       }
       return { ok: true, orders: milik.slice(-50).reverse() };
     },
+
+    // ---------- OTP via WhatsApp (mengikuti alur bot: saldo ditahan, dikembalikan bila gagal) ----------
+    'GET /api/otpwa/layanan': async () => {
+      const r = await panggil('/otpwa-services');
+      if (!r?.on) throw new Error('Maaf, layanan ini sementara tidak tersedia. Silakan coba lagi kembali.');
+      const untung = markupDariSetelan();
+      const list = (r.services || []).filter((x) => Number(x.stock) > 0 && Number(x.price) > 0)
+        .map((x) => ({ id: String(x.id), nama: String(x.name || '').slice(0, 60), bebasNama: !!x.free_name, harga: Number(x.price), jual: Number(x.price) + untung, stok: Number(x.stock) }));
+      return { ok: true, layanan: list };
+    },
+
+    'POST /api/otpwa/beli': async (body, ctx) => {
+      const uid = ctx.uid;
+      const id = bersih(body.id, 20);
+      const appName = bersih(body.appName, 40);
+      if (!id) return { ok: false, error: 'Pilih layanan dulu.' };
+      if (appName && !/^[^\s\u0000-\u001f]{2,40}$/.test(appName)) return { ok: false, error: 'Nama aplikasi 2-40 karakter tanpa spasi.' };
+      if (sibuk.has(kunci(uid, 'otpwa'))) return { ok: false, error: 'Pesanan sebelumnya masih diproses. Tunggu sebentar.' };
+      sibuk.add(kunci(uid, 'otpwa'));
+      try {
+        const r = await panggil('/otpwa-services');
+        if (!r?.on) throw new Error('Maaf, layanan ini sementara tidak tersedia. Silakan coba lagi kembali.');
+        const untung = markupDariSetelan();
+        const svc = (r.services || []).find((x) => String(x.id) === id && Number(x.stock) > 0);
+        if (!svc) return { ok: false, error: 'Layanan sudah habis. Pilih layanan lain.' };
+        const jual = Number(svc.price) + untung;
+        if (saldo(uid) < jual) return { ok: false, error: 'Saldo tidak cukup. Silakan deposit dulu.' };
+
+        // Saldo ditahan dulu dan dicatat, supaya tidak hilang kalau koneksi putus.
+        potong(uid, jual);
+        const h = { id: 'W' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1296).toString(36).toUpperCase(), user: String(uid), service: String(svc.name || ''), price: jual, at: Date.now() };
+        D.otpwaTahan[h.id] = h;
+        db.flush();
+        let res;
+        try {
+          res = await panggil('/otpwa-buy', { service_id: id, price: Number(svc.price), ...(appName ? { app_name: appName } : {}) });
+        } catch (e) {
+          if (e.dariProvider) { // provider menolak secara eksplisit: saldo dikembalikan
+            kembalikan(uid, jual); delete D.otpwaTahan[h.id]; db.flush();
+            return { ok: false, error: e.message };
+          }
+          // Hasil tidak diketahui: saldo tetap ditahan sampai admin mengecek
+          return { ok: false, error: 'Status order belum jelas. Saldo ditahan sampai admin mengecek. Kode: ' + h.id };
+        }
+        if (!res?.id) {
+          return { ok: false, error: 'Status order belum jelas. Saldo ditahan sampai admin mengecek. Kode: ' + h.id };
+        }
+        delete D.otpwaTahan[h.id];
+        const o = D.otpwa[String(res.id)] = {
+          id: String(res.id), user: String(uid), service: h.service, appName: appName || '', number: String(res.number || ''),
+          code: '', status: res.number ? 'ready' : 'finding', price: jual, dibuat: Date.now(), refund: false,
+        };
+        db.flush();
+        return { ok: true, order: o };
+      } finally {
+        sibuk.delete(kunci(uid, 'otpwa'));
+      }
+    },
+
+    'POST /api/otpwa/kode': async (body, ctx) => {
+      const o = D.otpwa[String(body.id || '')];
+      if (!o || o.user !== String(ctx.uid)) return { ok: false, error: 'Pesanan tidak ditemukan.' };
+      if (o.status !== 'ready' && o.status !== 'waiting_code') return { ok: true, order: o };
+      const r = await panggil('/otpwa-code', { id: o.id });
+      if (String(r?.status || '').toLowerCase() === 'success' && r.code) { o.code = String(r.code); o.status = 'success'; }
+      else o.status = 'waiting_code';
+      db.flush();
+      return { ok: true, order: o };
+    },
+
+    'POST /api/otpwa/batal': async (body, ctx) => {
+      const o = D.otpwa[String(body.id || '')];
+      if (!o || o.user !== String(ctx.uid)) return { ok: false, error: 'Pesanan tidak ditemukan.' };
+      if (['success', 'failed', 'canceled'].includes(o.status)) return { ok: true, order: o };
+      const r = await panggil('/otpwa-cancel', { id: o.id, reason: 'changed_mind' });
+      if (String(r?.status || '').toLowerCase().includes('cancel')) {
+        o.status = 'canceled';
+        if (!o.refund) { kembalikan(ctx.uid, o.price); o.refund = true; }
+        db.flush();
+      }
+      return { ok: true, order: o };
+    },
+
+    'GET /api/otpwa/pesanan': async (_b, ctx) => {
+      const milik = Object.values(D.otpwa).filter((o) => o.user === String(ctx.uid));
+      return { ok: true, pesanan: milik.sort((a, b) => (b.dibuat || 0) - (a.dibuat || 0)).slice(0, 30) };
+    },
+
   };
 }

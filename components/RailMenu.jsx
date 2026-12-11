@@ -9,6 +9,8 @@ export const MENU_SIDEBAR = [
   { href: '/layanan/hostinger', label: 'Hostinger' },
   { href: '/layanan/ssm', label: 'SSM' },
   { href: '/layanan/topup-game', label: 'Topup game' },
+  { href: '/layanan/otp-wa', label: 'OTP WhatsApp' },
+  { href: '/layanan/app-premium', label: 'App Premium' },
   { href: '/layanan/point', label: 'Point & challenge' },
   { href: '/info', label: 'Info Yatoshi' },
 ];

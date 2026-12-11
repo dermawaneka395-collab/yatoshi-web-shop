@@ -54,6 +54,25 @@ export default function Profil() {
     window.dispatchEvent(new Event('yt-musik-ubah'));
   };
 
+  const fotoPilih = (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { setPesan('Foto harus PNG, JPG, atau WEBP.'); return; }
+    const baca = new FileReader();
+    baca.onload = async () => {
+      const r = await AUTH.api('/api/profil/foto', { method: 'POST', body: JSON.stringify({ dataUrl: baca.result }) });
+      if (!r.ok) { setPesan(r.error || 'Foto gagal disimpan.'); return; }
+      setUser({ ...user, avatar: r.avatar });
+      setPesan('Foto profil tersimpan.');
+    };
+    baca.readAsDataURL(file);
+  };
+
+  const hapusFoto = async () => {
+    const r = await AUTH.api('/api/profil/foto', { method: 'POST', body: JSON.stringify({ hapus: true }) });
+    if (r.ok) setUser({ ...user, avatar: '' });
+  };
+
   const keluar = async () => {
     await AUTH.api('/api/auth/logout', { method: 'POST' });
     clearSession();
@@ -64,6 +83,15 @@ export default function Profil() {
     <AppShell title="Profil" railLabel="Menu profil" rail={<RailMenu />} session={session} pengguna>
       <section className="layanan-kartu">
         <h1>Profil</h1>
+        <div className="profil-foto">
+          <div className="profil-foto__gambar">
+            <img src={(user && user.avatar) || '/assets/pp.jpg'} alt="Foto profil" />
+          </div>
+          <div className="profil-foto__aksi">
+            <label className="btn btn--secondary btn--sm">Ganti foto<input type="file" accept="image/png,image/jpeg,image/webp" onChange={fotoPilih} hidden /></label>
+            {user && user.avatar ? <button className="btn btn--secondary btn--sm" type="button" onClick={hapusFoto}>Hapus foto</button> : null}
+          </div>
+        </div>
         <p>Nama sekarang: <strong>{user ? user.name : '…'}</strong></p>
         <form onSubmit={simpanNama} className="profil-form">
           <label htmlFor="profil-nama">Ubah nama</label>

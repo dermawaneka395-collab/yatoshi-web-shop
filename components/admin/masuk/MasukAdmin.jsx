@@ -38,7 +38,7 @@ export default function MasukAdmin() {
   const masukSandi = async (e) => {
     e.preventDefault();
     setErr(''); setBusy(true);
-    const r = await AUTH.api('/api/auth/admin', { method: 'POST', body: JSON.stringify({ email, sandi }) });
+    const r = await AUTH.api('/api/auth/admin', { method: 'POST', body: JSON.stringify({ id: email, sandi }) });
     setBusy(false);
     if (!r.ok) { setErr(r.error || 'Gagal masuk.'); return; }
     writeSession({ token: r.token, uid: r.uid, nama: r.nama, role: r.role });
@@ -57,8 +57,8 @@ export default function MasukAdmin() {
           <p className="muted">atau</p>
 
           <form onSubmit={masukSandi} className="profil-form">
-            <label htmlFor="admin-email">Email admin</label>
-            <input id="admin-email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <label htmlFor="admin-email">ID admin</label>
+            <input id="admin-email" type="text" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
             <label htmlFor="admin-sandi">Sandi admin</label>
             <input id="admin-sandi" type="password" autoComplete="current-password" value={sandi} onChange={(e) => setSandi(e.target.value)} required />
             <button className="btn btn--primary" type="submit" disabled={busy}>{busy ? 'Memeriksa…' : 'Masuk'}</button>

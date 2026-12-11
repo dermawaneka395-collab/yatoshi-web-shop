@@ -83,7 +83,6 @@ export default function Berita() {
       </div>
       <div className="app-rail__nav">
         <span className="app-rail__label">Akun</span>
-        <Link href="/admin"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M8 2 3 4v4c0 3 2.2 5 5 6 2.8-1 5-3 5-6V4z" /></svg>Panel admin</Link>
       </div>
       <div className="app-rail__ad">
         <span>Iklan</span>

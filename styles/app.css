@@ -492,3 +492,41 @@ body { min-height: 100vh; }
   width: 36px; height: 36px; border-radius: 12px; border: 1px solid rgba(127,127,127,.2);
   background: var(--surface); cursor: pointer; font-size: 1rem; display: grid; place-items: center;
 }
+
+/* ===== v18: menu bawah tanpa emoji, kapsul berdesain ===== */
+.bottom-nav {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--surface) 96%, #fff 4%), color-mix(in srgb, var(--surface) 88%, transparent));
+  border: 1px solid rgba(127,127,127,.16);
+  box-shadow: 0 14px 34px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.06);
+  padding: 8px 10px;
+}
+.bottom-nav__item {
+  position: relative; display: grid; justify-items: center; gap: 4px; padding: 9px 4px 8px;
+  border-radius: 16px; color: var(--muted); text-decoration: none; transition: transform .15s ease, background .2s ease, color .2s ease;
+}
+.bottom-nav__item:hover { color: var(--ink); background: rgba(127,127,127,.10); }
+.bottom-nav__item:active { transform: scale(.94); }
+.bottom-nav__ikon {
+  display: grid; place-items: center; width: 40px; height: 32px; border-radius: 12px;
+  background: rgba(127,127,127,.10); transition: background .2s ease;
+}
+.bottom-nav__item:hover .bottom-nav__ikon { background: rgba(127,127,127,.18); }
+.bottom-nav__label { font-size: .72rem; font-weight: 600; letter-spacing: .02em; }
+
+/* ===== v20: feed pesanan terbaru ===== */
+.live-feed { margin: 0 0 16px; padding: 14px 16px; border-radius: 16px; background: var(--surface); border: 1px solid rgba(127,127,127,.18); }
+.live-feed__head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: .9rem; margin-bottom: 8px; }
+.live-feed__dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; animation: livePulse 1.6s infinite; }
+@keyframes livePulse { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.6);} 70% { box-shadow: 0 0 0 8px rgba(34,197,94,0);} 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0);} }
+.live-feed__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .85rem; }
+.live-feed__list li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* ===== v22: foto profil ===== */
+.profil-foto { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.profil-foto__gambar { width: 72px; height: 72px; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+  background: linear-gradient(135deg, #4f5f3a, #8a9b6a); color: #fff; font-size: 1.6rem; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
+.profil-foto__gambar img { width: 100%; height: 100%; object-fit: cover; }
+.profil-foto__aksi { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ===== v25: foto profil default dari pp.jpg ===== */
+.app-avatar img, .app-usermenu__avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }

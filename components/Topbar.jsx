@@ -12,7 +12,8 @@ export default function Topbar({ title, onMenu, session, balance = 0, notif = 0,
   const [open, setOpen] = useState(false);
   const btnRef = useRef(null);
   const menuRef = useRef(null);
-  const inisial = (session?.avatar || (session?.nama || 'Y').slice(0, 1)).toUpperCase();
+  // Foto default dari public/assets/pp.jpg. Foto yang di-upload user (session.avatar) dipakai bila ada.
+  const fotoPP = session?.avatar || '/assets/pp.jpg';
   const nama = session?.nama || 'Akun saya';
   const peran = session?.role === 'admin' ? 'Admin' : 'Pelanggan';
 
@@ -73,11 +74,11 @@ export default function Topbar({ title, onMenu, session, balance = 0, notif = 0,
                 title="Menu akun"
                 onClick={(e) => { e.stopPropagation(); setOpen(!open); }}
                 onKeyDown={(e) => { if (!open && (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(true); } }}
-              >{inisial}</button>
+              ><img className="app-avatar__img" src={fotoPP} alt="" /></button>
               {open && (
                 <div ref={menuRef} className="app-usermenu" id="app-usermenu" role="menu" aria-label="Menu akun" onKeyDown={onMenuKey}>
                   <div className="app-usermenu__head">
-                    <span className="app-usermenu__avatar" aria-hidden="true">{inisial}</span>
+                    <span className="app-usermenu__avatar" aria-hidden="true"><img src={fotoPP} alt="" /></span>
                     <span className="app-usermenu__id"><b>{nama}</b><small>{peran}</small></span>
                   </div>
                   <Link role="menuitem" href="/dashboard" onClick={() => setOpen(false)}>Dasbor</Link>
