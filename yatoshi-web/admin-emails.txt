@@ -1,4 +1,0 @@
-# Daftar Gmail developer/admin. Satu email per baris.
-# Hanya email di sini yang masuk ke panel admin saat login Google.
-# Setelah mengubah file ini: commit, push, lalu deploy ulang.
-dermawaneka395@gmail.com
