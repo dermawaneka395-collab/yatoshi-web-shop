@@ -1,1 +1,1 @@
-Yatoshi web v35: SSM lengkap (semua layanan + pencarian), katalog segar tiap 1 menit, status pesanan otomatis tiap 15 detik.
+Yatoshi web v36: tombol Masuk dengan WhatsApp, token Fonnte dari env.

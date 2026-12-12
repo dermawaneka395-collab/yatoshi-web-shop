@@ -122,7 +122,7 @@ export default {
   notifLuar: {
     wa: {
       aktif: true, // ganti jadi true kalau token & target sudah diisi
-      token: 'nqUSxNW521kMFtNCK7x7', // ambil di https://fonnte.com (Device > Token)
+      token: process.env.FONNTE_TOKEN || '', // isi di Railway Variables (FONNTE_TOKEN), dari fonnte.com (Device > Token)
       target: '628xxxxxxxxxx', // nomor WA admin/CS tujuan laporan
     },
     email: {

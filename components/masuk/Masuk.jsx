@@ -198,6 +198,7 @@ export default function Masuk() {
         <div className="auth__card">
           <Banner />
           <a className="btn btn--secondary btn--block" href="/api/auth/google">Masuk dengan Google</a>
+          <a className="btn btn--secondary btn--block" href="/masuk#wa">Masuk dengan WhatsApp</a>
           <div className="tabs" role="tablist" aria-label="Masuk atau daftar">
             {TABS.map((t) => (
               <button key={t.id} className="tab" type="button" role="tab" id={'tab-' + t.id}
