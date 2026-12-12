@@ -610,7 +610,7 @@ export default function Beranda() {
                   <b>Butuh bantuan order?</b>
                   <p>Pantau pengumuman dan testimoni di channel resmi. Untuk kendala order, sertakan ID order dari halaman Riwayat.</p>
                   <div className="faq-chat ui" aria-hidden="true">
-                    <div className="faq-chat__head"><img src="/assets/icons/telegram.svg" alt="" width="26" height="26" loading="lazy" /><b>@informasinokosyatoshi</b><span>Channel</span></div>
+                    <div className="faq-chat__head"><img src="/assets/icons/telegram.svg" alt="" width="26" height="26" loading="lazy" /><b>@informasiyatoshishop</b><span>Channel</span></div>
                     <div className="faq-chat__msg">Order WhatsApp server 4 selesai. Kode OTP dikirim ke akun pembeli.</div>
                     <div className="faq-chat__msg faq-chat__msg--out">Stok Shopee Indonesia tersedia lagi.</div>
                     <div className="faq-chat__msg">Deposit QRIS masuk otomatis, rata-rata di bawah satu menit.</div>
@@ -625,7 +625,7 @@ export default function Beranda() {
                     <span className="app-chip app-chip--live">Aktif</span>
                   </div>
                 </div>
-                <p className="faq-side__links"><a className="link" href="https://t.me/informasinokosyatoshi">Buka channel Yatoshi</a> <Link className="link" href="/kebijakan">Kebijakan dan peraturan</Link> <Link className="link" href="/masuk">Masuk ke akun</Link></p>
+                <p className="faq-side__links"><a className="link" href="https://t.me/informasiyatoshishop">Buka channel Yatoshi</a> <Link className="link" href="/kebijakan">Kebijakan dan peraturan</Link> <Link className="link" href="/masuk">Masuk ke akun</Link></p>
               </div>
             </div>
           </div>
@@ -649,7 +649,7 @@ export default function Beranda() {
                 <p className="footer__lede">Nomor OTP, produk digital dan panel hosting dengan satu saldo.</p>
               </div>
               <div className="span-2 footer__col"><h3>Produk</h3><ul><li><a href="#layanan">Nomor OTP</a></li><li><a href="#layanan">Produk digital</a></li><li><a href="#layanan">Panel hosting</a></li><li><a href="#harga">Harga</a></li></ul></div>
-              <div className="span-2 footer__col"><h3>Bantuan</h3><ul><li><a href="#faq">FAQ</a></li><li><Link href="/kebijakan">Kebijakan</Link></li><li><a href="https://t.me/informasinokosyatoshi">Channel Telegram</a></li></ul></div>
+              <div className="span-2 footer__col"><h3>Bantuan</h3><ul><li><a href="#faq">FAQ</a></li><li><Link href="/kebijakan">Kebijakan</Link></li><li><a href="https://t.me/informasiyatoshishop">Channel Telegram</a></li></ul></div>
               <div className="span-2 footer__col"><h3>Akun</h3><ul><li><Link href="/masuk">Masuk</Link></li><li><Link href="/masuk#daftar">Daftar</Link></li><li><Link href="/dashboard">Dasbor</Link></li><li><Link href="/admin">Admin</Link></li></ul></div>
             </div>
             <div className="footer__legal">

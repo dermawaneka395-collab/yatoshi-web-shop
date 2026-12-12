@@ -76,7 +76,7 @@ export default function Kebijakan() {
 
         <section>
           <h2>Bantuan</h2>
-          <p>Pantau pengumuman di <a className="link" href="https://t.me/informasinokosyatoshi">channel Yatoshi</a>. Sertakan ID order dari halaman riwayat saat melapor.</p>
+          <p>Pantau pengumuman di <a className="link" href="https://t.me/informasiyatoshishop">channel Yatoshi</a>. Sertakan ID order dari halaman riwayat saat melapor.</p>
         </section>
       </main>
     </>

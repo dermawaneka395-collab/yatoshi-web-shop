@@ -5,8 +5,8 @@
 window.YD = {
   brand: 'Yatoshi',
   owner: '@yatoshi',
-  channel: '@informasinokosyatoshi',
-  channelUrl: 'https://t.me/informasinokosyatoshi',
+  channel: '@informasiyatoshishop',
+  channelUrl: 'https://t.me/informasiyatoshishop',
   markup: 500,
   deposit: { min: 1000, max: 5000000, pilihan: [5000, 10000, 20000, 50000] },
 

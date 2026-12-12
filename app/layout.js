@@ -46,7 +46,7 @@ const JSON_LD = JSON.stringify({
   '@context': 'https://schema.org',
   '@graph': [
     { '@type': 'WebSite', '@id': SITUS + '/#website', url: SITUS + '/', name: 'Yatoshi Shop ID', alternateName: ['Yatoshi OTP', 'Yatoshi Shop', 'Yatoshi'], inLanguage: 'id-ID' },
-    { '@type': 'Organization', '@id': SITUS + '/#org', name: 'Yatoshi Shop ID', url: SITUS + '/', logo: SITUS + '/icon-512.png', sameAs: ['https://t.me/informasinokosyatoshi'] },
+    { '@type': 'Organization', '@id': SITUS + '/#org', name: 'Yatoshi Shop ID', url: SITUS + '/', logo: SITUS + '/icon-512.png', sameAs: ['https://t.me/informasiyatoshishop'] },
   ],
 }).replace(/</g, '\\u003c');
 

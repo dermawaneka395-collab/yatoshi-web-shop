@@ -20,11 +20,11 @@ export default {
   reaksi: ['🔥', '🎉', '🤩', '⚡', '👍', '😎'],
 
   // Link tombol TESTIMONI, contoh 'https://t.me/namachannel'. Kosong = tombol disembunyikan.
-  testimoni: 'https://t.me/informasinokosyatoshi',
+  testimoni: 'https://t.me/informasiyatoshishop',
 
   // ---------- Channel ----------
   // Username channel, contoh '@yatoshiinfo'. Bot WAJIB jadi admin channel. Kosong = fitur mati.
-  channel: '@informasinokosyatoshi',
+  channel: '@informasiyatoshishop',
   // Link undangan. Hanya perlu untuk channel privat (channel diisi ID -100xxxx).
   channelLink: '',
   wajibJoin: true, // pengguna harus join channel sebelum memakai bot

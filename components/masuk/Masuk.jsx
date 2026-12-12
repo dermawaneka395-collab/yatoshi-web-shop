@@ -191,7 +191,7 @@ export default function Masuk() {
           <li>Order dan kode OTP berjalan otomatis 24 jam.</li>
           <li>Saldo yang sama untuk produk digital dan panel hosting.</li>
         </ul>
-        <p className="t-small"><a className="link" href="https://t.me/informasinokosyatoshi">Channel pengumuman Yatoshi</a></p>
+        <p className="t-small"><a className="link" href="https://t.me/informasiyatoshishop">Channel pengumuman Yatoshi</a></p>
       </aside>
 
       <main className="auth__main" id="main">
