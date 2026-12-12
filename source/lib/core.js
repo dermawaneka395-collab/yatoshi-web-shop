@@ -11,6 +11,7 @@ import { buatGmail } from './gmail.js';
 import { buatSiap } from './siap.js';
 import { buatShopee } from './shopee.js';
 import { buatOtpwa } from './otpwa.js';
+import { buatSosmed } from './sosmed.js';
 import BENEFIT from './benefit.js';
 import SPEK from './spek.js';
 
@@ -91,6 +92,7 @@ export function createCore({ setting, tampilan, opsi, kebijakan, root, dataFile,
   let siap = null;
   let shopee = null;
   let otpwa = null;
+  let sosmed = null;
   const db = new Store(dataFile);
   const D = db.d;
   D.meta = D.meta || {};
@@ -275,6 +277,7 @@ const kirimLink = (uid, nama, harga, link, benefit = [], domain = '') => ({
   [B('🖥️ PANEL PTERO', 'ptr', 'primary'), B('📦 PRODUK YATOSHI', 'yto', 'primary')],
   [B('🛍️ VIP & MURID', 'csx', 'success'), B('🤖 PROMPT AI', 'prompt', 'success')],
   [B('🛠️ JASA YATOSHI', 'jasa', 'primary'), B('⭐ TELEGRAM STARS', 'stars', 'primary')],
+  [B('📣 SUNTIK SOSMED', 'sm:k:0', 'primary')],
   [B('🎮 TOP UP GAME', 'tg:0', 'primary'), B('💎 APP PREMIUM', 'pm:0', 'primary')],
   [B('📦 PESANAN APP', 'pmh', 'primary'), B('📧 BUY GMAIL', 'gm', 'primary')],
   [B('📦 PESANAN GMAIL', 'gmh', 'primary'), B('🎟️ VOUCHER', 'vo:0', 'primary')],
@@ -1078,7 +1081,7 @@ const ownPanel = async (uid) => {
   const dp = Object.values(D.deposits).filter((d) => d.status === 'paid' && d.paidAt > day);
   const pf = platform === 'wa' ? '' : '/';
   return {
-    text: `👑 *Panel Pemilik*\n\nSaldo web OTP: *${web}*\nPengguna: ${us.length}\nTotal saldo pengguna: ${rp(us.reduce((a, u) => a + u.balance, 0))}\nOrder: ${D.meta.maint ? '🛠️ MAINTENANCE' : '✅ Buka'}\nBackup terakhir: ${D.meta.lastBackup || '-'}\n\n*24 jam terakhir:*\nOrder sukses: ${od.length}\nOmzet: ${rp(od.reduce((a, o) => a + o.price, 0))}\nUntung: ${rp(od.reduce((a, o) => a + o.price - o.cost, 0))}\nDeposit masuk: ${rp(dp.reduce((a, d) => a + d.amount, 0))}\n\n*Perintah:*\n${pf}addsaldo ID NOMINAL\n${pf}kurangsaldo ID NOMINAL\n${pf}cekuser ID\n${pf}refund ID_ORDER\n${pf}bc PESAN (kirim ke semua pengguna)\n${pf}promote PESAN (kirim ke channel + semua pengguna, bisa juga kirim file .txt dengan caption /promote)\n${pf}maintenance on PESAN / ${pf}maintenance off\n${pf}backup (kirim file data sekarang)\n\n_Produk Prompt AI / SC Premium BARU otomatis dipromosikan ke channel + semua pengguna._\n\n*🤖 Prompt AI:*\n${pf}addprompt Nama | Harga | Detail | Isi Prompt\n${pf}listprompt\n${pf}delprompt Nama\n\n*📜 SC Premium:*\n_Cara 1 (auto, gak perlu upload manual):_ kirim file .zip langsung ke chat ini dengan caption \`${pf}addsc Nama | Harga | Detail\`\n_Cara 2 (manual):_ upload .zip ke folder sc_premium, baru \`${pf}addsc Nama | Harga | Detail | nama_file.zip\`\n${pf}listsc\n${pf}delsc Nama`,
+    text: `👑 *Panel Pemilik*\n\nSaldo web OTP: *${web}*\nPengguna: ${us.length}\nTotal saldo pengguna: ${rp(us.reduce((a, u) => a + u.balance, 0))}\nOrder: ${D.meta.maint ? '🛠️ MAINTENANCE' : '✅ Buka'}\nBackup terakhir: ${D.meta.lastBackup || '-'}\n\n*24 jam terakhir:*\nOrder sukses: ${od.length}\nOmzet: ${rp(od.reduce((a, o) => a + o.price, 0))}\nUntung: ${rp(od.reduce((a, o) => a + o.price - o.cost, 0))}\nDeposit masuk: ${rp(dp.reduce((a, d) => a + d.amount, 0))}\n\n*Perintah:*\n${pf}addsaldo @USERNAME/ID/EMAIL/NOHP NOMINAL\n${pf}kurangsaldo @USERNAME/ID/EMAIL/NOHP NOMINAL\n${pf}cekuser @USERNAME/ID\n${pf}refund ID_ORDER\n${pf}bc PESAN (kirim ke semua pengguna)\n${pf}promote PESAN (kirim ke channel + semua pengguna, bisa juga kirim file .txt dengan caption /promote)\n${pf}maintenance on PESAN / ${pf}maintenance off\n${pf}backup (kirim file data sekarang)\n\n_Produk Prompt AI / SC Premium BARU otomatis dipromosikan ke channel + semua pengguna._\n\n*🤖 Prompt AI:*\n${pf}addprompt Nama | Harga | Detail | Isi Prompt\n${pf}listprompt\n${pf}delprompt Nama\n\n*📜 SC Premium:*\n_Cara 1 (auto, gak perlu upload manual):_ kirim file .zip langsung ke chat ini dengan caption \`${pf}addsc Nama | Harga | Detail\`\n_Cara 2 (manual):_ upload .zip ke folder sc_premium, baru \`${pf}addsc Nama | Harga | Detail | nama_file.zip\`\n${pf}listsc\n${pf}delsc Nama`,
     buttons: [[B(D.meta.maint ? '✅ Buka Order' : '🛠️ Maintenance', D.meta.maint ? 'mt:off' : 'mt:on')], [B('📣 Broadcast', 'bcm', 'primary'), B('🎟️ Promo', 'opr', 'primary')], [B('🆘 Tiket', 'otk', 'primary'), B('💾 Backup Sekarang', 'bk')], [B('🔄 Muat Ulang', 'own')], home],
   };
 };
@@ -1152,15 +1155,54 @@ const checkWeb = async () => {
   }
 };
 
+// Cari akun lewat rujukan apa saja: ID Telegram / ID web, @username Telegram, email akun web,
+// nomor HP (akun login WhatsApp/SMS), atau nama persis. Dipakai /addsaldo di bot dan panel admin web.
+// Hasil: { id, user } kalau tepat satu akun, atau { error } (termasuk bila nama kembar).
+const cariUser = (rujukan) => {
+  const ref = String(rujukan || '').trim();
+  if (!ref) return { error: 'Tulis username, ID, email, atau nomor HP pengguna.' };
+  const low = ref.replace(/^@/, '').toLowerCase();
+  if (D.users[ref]) return { id: ref, user: D.users[ref] };
+  const lewat = (arr) => {
+    const ids = [...new Set(arr)].filter((id) => D.users[id]);
+    if (ids.length === 1) return { id: ids[0], user: D.users[ids[0]] };
+    if (ids.length > 1) return { error: `Ada ${ids.length} akun yang cocok dengan "${ref}". Pakai ID-nya: ${ids.slice(0, 5).join(', ')}` };
+    return null;
+  };
+  // 1. username Telegram
+  let hit = lewat(Object.values(D.users).filter((u) => (u.username || '').toLowerCase() === low).map((u) => String(u.id)));
+  if (hit) return hit;
+  // 2. email akun web
+  const akun = D.webAccounts || {};
+  if (akun[low] && akun[low].uid) { hit = lewat([String(akun[low].uid)]); if (hit) return hit; }
+  // 3. nomor HP (08xx / 628xx / +628xx)
+  const digit = ref.replace(/\D/g, '');
+  if (digit.length >= 9) {
+    const no = digit.startsWith('0') ? '62' + digit.slice(1) : digit;
+    hit = lewat(Object.values(akun).filter((a) => a && a.telepon === no).map((a) => String(a.uid)));
+    if (hit) return hit;
+  }
+  // 4. nama persis (terakhir, karena bisa kembar)
+  hit = lewat(Object.values(D.users).filter((u) => (u.name || '').toLowerCase() === low).map((u) => String(u.id)));
+  if (hit) return hit;
+  return { error: `Pengguna "${ref}" tidak ditemukan. Bisa pakai @username Telegram, ID, email, atau nomor HP.` };
+};
+
 const ownerCmd = async (uid, cmd, args) => {
   if (!isOwner(uid)) return null;
   if (cmd === 'addsaldo' || cmd === 'kurangsaldo') {
-    const [id, nom] = args;
-    const n = Math.round(Number(String(nom || '').replace(/\D/g, '')));
-    if (!D.users[id] || !(n > 0)) return { text: `Format: ${cmd} ID NOMINAL\nID pengguna terlihat di menu Saldo pengguna.` };
+    // Format: addsaldo <@username | ID | email | nomor HP> NOMINAL (nominal = kata terakhir)
+    const nom = args.length > 1 ? args[args.length - 1] : '';
+    const n = Math.round(Number(String(nom).replace(/\D/g, '')));
+    const cari = cariUser(args.slice(0, -1).join(' '));
+    if (!(n > 0) || cari.error) {
+      return { text: `${cari.error && n > 0 ? '⚠️ ' + cari.error + '\n\n' : ''}Format: ${cmd} @username NOMINAL\nBisa juga pakai ID, email akun web, atau nomor HP.\nContoh: ${cmd} @budi 10000` };
+    }
+    const id = cari.id;
     const bal = addBal(id, cmd === 'addsaldo' ? n : -n);
     notify(id, { text: `${cmd === 'addsaldo' ? '✅ Saldo ditambah' : '➖ Saldo dikurangi'} ${rp(n)} oleh admin.\nSaldo sekarang: *${rp(bal)}*`, buttons: [home] }).catch(() => {});
-    return { text: `✅ Saldo ${D.users[id].name || id} sekarang ${rp(bal)}` };
+    const tampil = (D.users[id].name || id) + (D.users[id].username ? ' (@' + D.users[id].username + ')' : '');
+    return { text: `✅ Saldo ${tampil} sekarang ${rp(bal)}` };
   }
   if (cmd === 'addprompt') {
   const raw = args.join(' ');
@@ -1323,7 +1365,7 @@ if (cmd === 'delsc') {
     return { text: ok ? `✅ ${o.id}: ${tpLabel(o)}` : `Pesanan ${o.id} sudah final: ${tpLabel(o)}` };
   }
   if (cmd === 'cekuser') {
-    const u = D.users[args[0]];
+    const u = cariUser(args.join(' ')).user;
     return { text: u ? `👤 ${u.name || '-'}\nID: \`${u.id}\`\nSaldo: ${rp(u.balance)}\nBelanja: ${rp(u.spent || 0)}\nGabung: ${new Date(u.joined).toLocaleDateString('id-ID')}` : 'Pengguna tidak ditemukan' };
   }
   if (cmd === 'maintenance') {
@@ -1381,7 +1423,7 @@ const onButton = async (uid, name, id) => {
   const ketik = String(sess(uid).mode || '');
   if ((/^(pm|vo|gh|ow)[si]$/.test(ketik) || ketik === 'gmi') && !k.startsWith(ketik.slice(0, 2))) sess(uid, {});
   if (['buy', 'nk', 'n2b', 'n3b'].includes(k) && !D.users[uid]?.setujuOrder) return wrap(kebijakanOrder(uid, id));
-  if (['pm', 'csx', 'prompt', 'prompt_d', 'prompt_buy', 'sc', 'sc_d', 'sc_buy', 'jasa', 'jasa_d', 'jasa_buy', 'stars', 'stars_d',  'ptrp', 'pmg', 'pmv', 'pmq', 'pmb', 'vo', 'vog', 'vov', 'voq', 'vob', 'gh', 'ghg', 'ghv', 'ghq', 'ghr', 'ghb', 'gm', 'gmq', 'gmb', 'buy', 's', 'c', 'v', 'b', 'tg', 'tp', 'tb', 'fb', 'ba', 'n2', 'n2b', 'n3', 'n3b', 'nk', 'nka', 'nkc', 'nkb', 'nkbantuan', 'nktut1', 'nktut2', 'nklapor', 'sp', 'spc', 'spb', 'ow', 'owg', 'owb', 'ptr', 'ptrv', 'ptrb', 'yto', 'ytov', 'ytob'].includes(k) && !fitur.sudahSetuju(uid)) return wrap(fitur.kebijakan(uid));
+  if (['pm', 'csx', 'prompt', 'prompt_d', 'prompt_buy', 'sc', 'sc_d', 'sc_buy', 'jasa', 'jasa_d', 'jasa_buy', 'stars', 'stars_d',  'ptrp', 'pmg', 'pmv', 'pmq', 'pmb', 'vo', 'vog', 'vov', 'voq', 'vob', 'gh', 'ghg', 'ghv', 'ghq', 'ghr', 'ghb', 'gm', 'gmq', 'gmb', 'buy', 's', 'c', 'v', 'b', 'tg', 'tp', 'tb', 'fb', 'ba', 'n2', 'n2b', 'n3', 'n3b', 'nk', 'nka', 'nkc', 'nkb', 'nkbantuan', 'nktut1', 'nktut2', 'nklapor', 'sp', 'spc', 'spb', 'ow', 'owg', 'owb', 'sm', 'ptr', 'ptrv', 'ptrb', 'yto', 'ytov', 'ytob'].includes(k) && !fitur.sudahSetuju(uid)) return wrap(fitur.kebijakan(uid));
   const extra = await fitur.tombol(uid, k, a);
   if (extra) return extra;
   for (const p of produkDigital) {
@@ -1400,6 +1442,8 @@ const onButton = async (uid, name, id) => {
   if (sp) return wrap(sp);
   const ow = await otpwa.tombol(uid, k, a);
   if (ow) return wrap(ow);
+  const sm = await sosmed.tombol(uid, id);
+  if (sm) return wrap(sm);
   switch (k) {
     case 'm': sess(uid, {}); return wrap(menu(uid, false, Number(a) || 0));
     case 'help': return wrap(help());
@@ -1972,7 +2016,7 @@ const onText = async (uid, name, text) => {
     return { text: 'Pilih server & negara dulu, lalu ketik nama layanan.', buttons: [[B('🛒 Beli Nomor', 'buy'), ...home]] };
   }
   if (cmd === 'topup') return tpGameList(uid, 0, args.join(' '));
-  const own = fitur.ownerCmd(uid, cmd, args) || ruang.ownerCmd(uid, cmd, args) || siotp.ownerCmd(uid, cmd, args) || gmail.ownerCmd(uid, cmd, args) || siap.ownerCmd(uid, cmd, args) || shopee.ownerCmd(uid, cmd, args) || otpwa.ownerCmd(uid, cmd, args) || produkDigital.reduce((hasil, p) => hasil || p.ownerCmd(uid, cmd, args), null) || await ownerCmd(uid, cmd, args);
+  const own = fitur.ownerCmd(uid, cmd, args) || ruang.ownerCmd(uid, cmd, args) || siotp.ownerCmd(uid, cmd, args) || gmail.ownerCmd(uid, cmd, args) || siap.ownerCmd(uid, cmd, args) || shopee.ownerCmd(uid, cmd, args) || otpwa.ownerCmd(uid, cmd, args) || sosmed.ownerCmd(uid, cmd, args) || produkDigital.reduce((hasil, p) => hasil || p.ownerCmd(uid, cmd, args), null) || await ownerCmd(uid, cmd, args);
   if (own) return own;
   for (const p of produkDigital) {
     const isiApp = p.teks(uid, t);
@@ -1986,6 +2030,8 @@ const onText = async (uid, name, text) => {
   if (spT) return spT;
   const owT = await otpwa.teks(uid, t);
   if (owT) return owT;
+  const smT = sosmed.teks(uid, t);
+  if (smT) return smT;
   const st = sess(uid);
   if (st.mode === 'ttarget') return tpTarget(uid, String(text).trim());
   if (st.mode === 'tgames' && t.length >= 2) return tpGameList(uid, 0, t.slice(0, 40));
@@ -2079,6 +2125,7 @@ const onText = async (uid, name, text) => {
     setInterval(() => produkDigital.forEach((p) => p.pantau().catch((e) => console.error('[produk digital]', e.message))), 16000);
     setInterval(() => siap.pantau().catch((e) => console.error('[siap pakai]', e.message)), 7000);
     setInterval(() => otpwa.pantau().catch((e) => console.error('[otp wa]', e.message)), 8000);
+    setInterval(() => sosmed.pantau().catch((e) => console.error('[sosmed]', e.message)), 60000);
     for (const o of Object.values(D.topups).filter((x) => x.status === 'sending')) tpHold(o, 'bot mati saat pesanan dikirim');
     setInterval(() => tpWatch().catch((e) => console.error('[topup]', e.message)), 15000);
     setInterval(() => autoBackup().catch((e) => console.error('[backup]', e.message)), 60000);
@@ -2141,6 +2188,18 @@ const onText = async (uid, name, text) => {
     },
   });
 
+  // Suntik Sosmed lewat Fayu Pedia. Kunci dari environment: FAYUPEDIA_API_ID dan FAYUPEDIA_API_KEY.
+  sosmed = buatSosmed(
+    { D, db, F, B, home, rp, clean, sess, addBal, lock, cached, cache, alertOwners, isOwner, kabar },
+    {
+      baseUrl: process.env.FAYUPEDIA_BASE || 'https://fayupedia.id',
+      apiId: process.env.FAYUPEDIA_API_ID || '',
+      apikey: process.env.FAYUPEDIA_API_KEY || '',
+      untungPersen: Math.max(0, Number(process.env.LAYANAN_MARKUP_PERSEN ?? 20) || 0),
+      markup: 0,
+    },
+  );
+
   otpwa = buatOtpwa({
     D, F, B, home, rp, clean, sess, addBal, lock, cached, otp, alertOwners, isOwner, kabar, db,
     hooks: {
@@ -2176,6 +2235,8 @@ const onText = async (uid, name, text) => {
   // file kedua yang bisa balut data.
   const bridge = {
     botUsername: () => (T.botUsername || ''),
+    // Kirim pesan Telegram ke satu pengguna (gagal diam-diam, mis. akun web yang tidak punya chat).
+    notify: (uid, s) => Promise.resolve(notify(String(uid), s)).catch(() => {}),
     // Versi kebijakan aktif (dipakai core.sudahSetuju). User yang daftar lewat
     // website sudah menyetujui TA saat mendaftar, jadi langsung ditandai.
     versiKebijakan: () => String(kebijakan?.versi || '1'),
@@ -2357,6 +2418,7 @@ const onText = async (uid, name, text) => {
     // dan bot membaca/menulis satu file yang sama.
     __D: D,
     __db: db,
+    cariUser,
     // Panggil ini dari adapter pas owner kirim dokumen (.zip) ke chat dengan caption
     // "/addsc Nama | Harga | Detail". `localPath` = path file yang sudah didownload
     // adapter ke disk, `namaAsli` = nama file asli (buat validasi ekstensi .zip).

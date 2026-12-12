@@ -3,7 +3,7 @@
 //  setting.js tidak perlu diubah.
 // ===============================================
 export default {
-  owner: '@yatoshReallll', // username pemilik, tampil di menu
+  owner: '@yatoshi', // username pemilik, tampil di menu
 
   // Gambar menu: file di folder bot, atau link https. Kosongkan '' bila tidak mau.
   banner: 'assets/banner.jpg',
@@ -20,11 +20,11 @@ export default {
   reaksi: ['🔥', '🎉', '🤩', '⚡', '👍', '😎'],
 
   // Link tombol TESTIMONI, contoh 'https://t.me/namachannel'. Kosong = tombol disembunyikan.
-  testimoni: 'https://t.me/informasiyatoshishop',
+  testimoni: 'https://t.me/informasinokosyatoshi',
 
   // ---------- Channel ----------
   // Username channel, contoh '@yatoshiinfo'. Bot WAJIB jadi admin channel. Kosong = fitur mati.
-  channel: '@informasiyatoshishop',
+  channel: '@informasinokosyatoshi',
   // Link undangan. Hanya perlu untuk channel privat (channel diisi ID -100xxxx).
   channelLink: '',
   wajibJoin: true, // pengguna harus join channel sebelum memakai bot

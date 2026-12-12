@@ -50,6 +50,12 @@ export function buatSosmed({ D, db, F, B, home, rp, clean, sess, addBal, lock, c
         e.status = r.status;
         throw e;
       }
+      // Fayu membalas HTTP 200 dengan {status:false,msg} saat menolak: perlakukan sebagai penolakan eksplisit.
+      if (j && (j.status === false || j.status === 'false')) {
+        const e = new Error(String(j.msg || j.message || 'Ditolak provider'));
+        e.status = 400;
+        throw e;
+      }
       return j;
     } catch (e) {
       if (e.name === 'AbortError') throw new Error('Server Fayu Pedia tidak merespons (Timeout).');
@@ -71,7 +77,7 @@ export function buatSosmed({ D, db, F, B, home, rp, clean, sess, addBal, lock, c
     if (!Array.isArray(arr)) throw new Error('Format katalog Fayu Pedia tidak dikenali.');
     
     return arr
-      .filter((x) => Number(x.price) > 0 && String(x.status).toLowerCase() !== 'disabled' && String(x.status).toLowerCase() !== 'inactive')
+      .filter((x) => Number(x.price) > 0 && (!x.type || String(x.type).toLowerCase() === 'default') && String(x.status).toLowerCase() !== 'disabled' && String(x.status).toLowerCase() !== 'inactive')
       .map((x) => ({
         id: String(x.id || x.service),
         n: clean(x.name || 'Layanan'),
@@ -95,6 +101,7 @@ export function buatSosmed({ D, db, F, B, home, rp, clean, sess, addBal, lock, c
 
   const layarKategori = async (uid, page = 0) => {
     if (D.meta.maint) return { text: '🛠️ Order sedang maintenance.', buttons: [home] };
+    if (!apiId || !apikey) return { text: '⚠️ Layanan Suntik Sosmed belum diaktifkan admin.', buttons: [home] };
     try {
       const cats = await kategoriList();
       const CPER = 8;
@@ -201,7 +208,7 @@ export function buatSosmed({ D, db, F, B, home, rp, clean, sess, addBal, lock, c
   const orderText = (o) => `📣 *${o.service}*\nTarget: \`${o.target}\`\nJumlah: ${Number(o.qty).toLocaleString('id-ID')}\nHarga: ${rp(o.price)}\nStatus: *${label(o)}*`
     + (o.start ? `\nProgres: ${Number(o.start).toLocaleString('id-ID')}/${Number(o.qty).toLocaleString('id-ID')}` : '')
     + (o.remains && o.status !== 'completed' ? `\nSisa: ${Number(o.remains).toLocaleString('id-ID')}` : '')
-    + (o.refunded ? `\n\n💰 Saldo ${rp(o.price)} sudah dikembalikan.` : '')
+    + (o.refunded ? `\n\n💰 Saldo ${rp(o.refundJumlah || o.price)} sudah dikembalikan.` : '')
     + (o.note ? `\n\n📝 ${clean(o.note)}` : '');
 
   const bayar = (uid) => lock('smm:' + uid, async () => {
@@ -238,7 +245,8 @@ export function buatSosmed({ D, db, F, B, home, rp, clean, sess, addBal, lock, c
         o.status = 'failed';
         db.flush();
         if (/saldo|balance/i.test(e.message)) alertOwners(`⚠️ Order sosmed gagal karena saldo Fayu Pedia kurang (${it.n}, ${rp(o.cost)}).`);
-        return { text: `⚠️ Gagal: ${clean(e.message)}\nSaldo Anda tidak terpotong.`, buttons: [[B('📣 Sosmed', 'sm:k:0'), ...home]] };
+        const pesanUser = /saldo|balance/i.test(e.message) ? 'Layanan sedang gangguan, coba lagi nanti.' : clean(e.message);
+        return { text: `⚠️ Gagal: ${pesanUser}\nSaldo Anda tidak terpotong.`, buttons: [[B('📣 Sosmed', 'sm:k:0'), ...home]] };
       }
       o.status = 'unknown';
       db.flush();
@@ -262,6 +270,34 @@ export function buatSosmed({ D, db, F, B, home, rp, clean, sess, addBal, lock, c
     return { text: orderText(o), buttons: orderKb(o) };
   });
 
+  // Terapkan respons /api/status ke order lokal. Fayu memakai field order_status
+  // (field status di level atas hanyalah true/false). Mengembalikan status sebelumnya.
+  const terapkan = (o, r) => {
+    const s = String(r.order_status || (typeof r.status === 'string' ? r.status : '') || '').toLowerCase().trim();
+    const prev = o.status;
+    if (!s) return prev;
+    o.start = Number(r.start_count || r.start || 0) || o.start;
+    o.remains = Number(r.remains || 0);
+    if (['completed', 'success'].includes(s)) o.status = 'completed';
+    else if (s === 'partial') o.status = 'partial';
+    else if (['canceled', 'cancelled', 'failed', 'error'].includes(s)) o.status = 'canceled';
+    else if (['refunded', 'refund'].includes(s)) o.status = 'refunded';
+    else o.status = 'processing';
+    let kembali = 0;
+    if (!o.refunded) {
+      if (['canceled', 'refunded'].includes(o.status)) kembali = o.price;
+      else if (o.status === 'partial' && o.remains > 0 && o.remains <= o.qty) kembali = Math.floor(o.price * o.remains / o.qty); // bagian yang tidak terkirim
+    }
+    if (kembali > 0) {
+      o.refunded = true;
+      o.refundJumlah = kembali;
+      addBal(o.user, kembali);
+      D.users[o.user].spent = Math.max(0, (D.users[o.user].spent || 0) - kembali);
+      kabar('↩️ SOSMED REFUND', o.user, [`📣 ${o.service}`, `💰 Refund: ${rp(kembali)}`]);
+    }
+    return prev;
+  };
+
   const cekStatus = async (uid, id) => {
     const o = D.sosmed?.[id];
     if (!o || o.user !== String(uid)) throw new Error('Pesanan tidak ditemukan');
@@ -271,20 +307,7 @@ export function buatSosmed({ D, db, F, B, home, rp, clean, sess, addBal, lock, c
     if (o.remote) {
       try {
         const r = await api('/api/status', { id: o.remote });
-        const s = String(r.status || '').toLowerCase();
-        o.start = Number(r.start_count || r.start || 0) || o.start;
-        o.remains = Number(r.remains || 0) || o.remains;
-        if (['completed', 'success'].includes(s)) o.status = 'completed';
-        else if (['partial'].includes(s)) o.status = 'partial';
-        else if (['canceled', 'cancelled'].includes(s)) o.status = 'canceled';
-        else if (['refunded', 'refund'].includes(s)) o.status = 'refunded';
-        else o.status = 'processing';
-        if (['canceled', 'refunded'].includes(o.status) && !o.refunded) {
-          o.refunded = true;
-          addBal(o.user, o.price);
-          D.users[o.user].spent = Math.max(0, (D.users[o.user].spent || 0) - o.price);
-          kabar('↩️ SOSMED REFUND', o.user, [`📣 ${o.service}`, `💰 Refund: ${rp(o.price)}`]);
-        }
+        terapkan(o, r);
         db.save();
       } catch (e) {
         return { text: `${orderText(o)}\n\n⚠️ Gagal cek: ${clean(e.message)}`, buttons: orderKb(o) };
@@ -303,16 +326,16 @@ export function buatSosmed({ D, db, F, B, home, rp, clean, sess, addBal, lock, c
     };
   };
 
-  const tombol = async (uid, k, a) => {
-    if (!k.startsWith('sm')) return null;
-    const action = k.slice(3);
+  const tombol = async (uid, id) => {
+    const [k, action, a] = String(id || '').split(':');
+    if (k !== 'sm') return null;
     try {
       if (action === 'k') return await layarKategori(uid, Number(a) || 0);
       if (action === 'c') {
         const st = sess(uid);
         if (!st.cats) {
           const all = await katalog();
-          const cats = [...new Set(all.map((x) => x.cat))].sort();
+          const cats = (await kategoriList()).map(([c]) => c);
           sess(uid, { mode: 'smmlist', all, cats });
         }
         return layarLayanan(uid, Number(a) || 0, 0, '');
@@ -399,23 +422,7 @@ export function buatSosmed({ D, db, F, B, home, rp, clean, sess, addBal, lock, c
       for (const o of open) {
         try {
           const r = await api('/api/status', { id: o.remote });
-          const s = String(r.status || '').toLowerCase();
-          o.start = Number(r.start_count || r.start || 0) || o.start;
-          o.remains = Number(r.remains || 0) || o.remains;
-          const prev = o.status;
-          
-          if (['completed', 'success'].includes(s)) o.status = 'completed';
-          else if (['partial'].includes(s)) o.status = 'partial';
-          else if (['canceled', 'cancelled'].includes(s)) o.status = 'canceled';
-          else if (['refunded', 'refund'].includes(s)) o.status = 'refunded';
-          else o.status = 'processing';
-          
-          if (['canceled', 'refunded'].includes(o.status) && !o.refunded) {
-            o.refunded = true;
-            addBal(o.user, o.price);
-            D.users[o.user].spent = Math.max(0, (D.users[o.user].spent || 0) - o.price);
-            kabar('↩️ SOSMED REFUND', o.user, [`📣 ${o.service}`, `💰 ${rp(o.price)}`]);
-          }
+          const prev = terapkan(o, r);
           if (prev !== o.status && ['completed', 'partial', 'canceled', 'refunded'].includes(o.status)) {
             kabar(o.status === 'completed' ? '✅ SOSMED SELESAI' : '⚠️ SOSMED ' + o.status.toUpperCase(), o.user, [`📣 ${o.service}`, `🎯 ${o.target}`, `🔢 ${o.qty}`]);
           }

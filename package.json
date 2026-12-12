@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "bash setup.sh",
+    "start": "next start -p ${PORT:-8080}",
     "setup": "bash setup.sh --no-run",
     "stop": "bash stop-app.sh"
   },

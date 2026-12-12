@@ -1,4 +1,4 @@
-// Layanan pihak ketiga ditznesia: SSM (suntik sosmed) dan Topup Game.
+// Layanan pihak ketiga: SSM (suntik sosmed) lewat Fayu Pedia, serta Topup Game dan OTP WhatsApp lewat ditznesia.
 // Semua panggilan dilakukan dari server. API key dibaca dari environment, tidak pernah dikirim ke browser.
 // Saldo user dipotong dulu, lalu order dikirim ke provider. Kalau provider menolak secara eksplisit,
 // saldo dikembalikan. Kalau koneksi putus di tengah (hasil tidak diketahui), saldo TIDAK dikembalikan
@@ -39,6 +39,64 @@ export function buatLayananLain({ D, db, markup: markupDariSetelan = () => 0 }) 
     return j;
   }
 
+  // ---------- Fayu Pedia (provider SSM) ----------
+  // Semua endpoint POST form-urlencoded: https://fayupedia.id/api/{services,order,status,balance}
+  // dengan api_id dan api_key. Kunci dibaca dari environment, tidak pernah dikirim ke browser.
+  const FAYU_BASE = (process.env.FAYUPEDIA_BASE || 'https://fayupedia.id/api').replace(/\/$/, '');
+  const PESAN_MAAF = 'Maaf, layanan ini sementara tidak tersedia. Silakan coba lagi kembali.';
+  async function fayu(jalur, params = {}) {
+    const apiId = String(process.env.FAYUPEDIA_API_ID || '').trim();
+    const apiKey = String(process.env.FAYUPEDIA_API_KEY || '').trim();
+    if (!apiId || !apiKey) { console.error('[fayu] FAYUPEDIA_API_ID / FAYUPEDIA_API_KEY kosong'); throw new Error(PESAN_MAAF); }
+    let r;
+    try {
+      r = await fetch(`${FAYU_BASE}${jalur}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+        body: new URLSearchParams({ api_id: apiId, api_key: apiKey, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])) }),
+        signal: AbortSignal.timeout(25000),
+      });
+    } catch {
+      const e = new Error(PESAN_MAAF); e.jaringan = true; throw e;
+    }
+    let j = null;
+    try { j = await r.json(); } catch { j = null; }
+    // Respons ditolak provider: status false, atau HTTP error. Pesannya hanya dicatat di log server.
+    if (!r.ok || !j || j.status === false) {
+      const msg = String((j && (j.msg || j.message || j.error)) || 'HTTP ' + r.status);
+      console.error('[fayu]', jalur, r.status, msg.slice(0, 200));
+      if (/saldo|balance/i.test(msg)) console.error('[fayu] SALDO PROVIDER KURANG: isi saldo di fayupedia.id');
+      const e = new Error(PESAN_MAAF);
+      // 5xx = hasil tidak pasti; selain itu provider menolak secara eksplisit.
+      if (r.status >= 500) e.jaringan = true; else e.dariProvider = true;
+      throw e;
+    }
+    return j;
+  }
+
+  // Katalog Fayu: hanya layanan tipe default (target + jumlah). Platform = kata pertama kategori.
+  let katalogCache = { t: 0, data: null };
+  async function katalogFayu() {
+    if (katalogCache.data && Date.now() - katalogCache.t < 60000) return katalogCache.data; // katalog segar tiap 1 menit
+    const j = await fayu('/services');
+    const arr = Array.isArray(j.services) ? j.services : [];
+    const data = arr
+      .filter((x) => Number(x.price) > 0 && (!x.type || String(x.type).toLowerCase() === 'default'))
+      .map((x) => {
+        const kategori = String(x.category || 'Lainnya').replace(/[\u0000-\u001f]/g, '').trim() || 'Lainnya';
+        const platform = kategori.split(/\s+/)[0];
+        return {
+          id: String(x.id), name: String(x.name || 'Layanan').slice(0, 120), kategori, platform,
+          price: Number(x.price), min: Math.max(1, Number(x.min) || 1), max: Math.max(1, Number(x.max) || 1), refill: !!Number(x.refill),
+        };
+      });
+    katalogCache = { t: Date.now(), data };
+    return data;
+  }
+
+  const STATUS_AKHIR = ['completed', 'canceled', 'refunded', 'failed', 'partial'];
+  const normStatus = (v) => { const s = String(v || '').toLowerCase().trim(); return s === 'cancelled' ? 'canceled' : (s || 'pending'); };
+
   const harga = (dasar) => Math.ceil(Number(dasar || 0) * (100 + MARKUP) / 100);
   const saldo = (uid) => Number(D.users[uid]?.balance || 0);
   const potong = (uid, n) => {
@@ -56,30 +114,35 @@ export function buatLayananLain({ D, db, markup: markupDariSetelan = () => 0 }) 
   const kunci = (uid, k) => `${uid}|${k}`;
 
   return {
-    // ---------- SSM ----------
+    // ---------- SSM (provider: Fayu Pedia) ----------
     'GET /api/smm/platforms': async () => {
-      const j = await panggil('/smm-platforms');
-      return { ok: true, platforms: Array.isArray(j?.platforms) ? j.platforms : [] };
+      const list = await katalogFayu();
+      const peta = new Map();
+      for (const x of list) {
+        const k = x.platform.toLowerCase();
+        if (!peta.has(k)) peta.set(k, { key: k, label: x.platform, types: new Set() });
+        peta.get(k).types.add(x.kategori);
+      }
+      const platforms = [...peta.values()]
+        .map((p) => ({ key: p.key, label: p.label, types: [...p.types].sort((a, b) => a.localeCompare(b)) }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+      return { ok: true, platforms };
     },
 
     'GET /api/smm/services': async (_b, ctx) => {
-      const platform = bersih(ctx.query.get('platform'), 40);
-      const type = bersih(ctx.query.get('type'), 40);
+      const platform = bersih(ctx.query.get('platform'), 60).toLowerCase();
+      const type = bersih(ctx.query.get('type'), 120);
       if (!platform) return { ok: false, error: 'Pilih platform dulu.' };
-      const list = await panggil('/smm-services', { platform, type });
+      const list = (await katalogFayu()).filter((x) => (platform === 'semua' || x.platform.toLowerCase() === platform) && (!type || x.kategori === type));
       return {
         ok: true,
-        services: (Array.isArray(list) ? list : []).map((s) => ({
-          id: s.id, name: s.name, per1000: harga(s.per_1000), min: s.min, max: s.max,
-          refill: !!s.refill, custom: !!s.is_custom,
-        })),
+        services: list.map((x) => ({ id: x.id, name: x.name, per1000: harga(x.price), min: x.min, max: x.max, refill: x.refill, custom: false })),
       };
     },
 
     'POST /api/smm/order': async (body, ctx) => {
       const uid = ctx.uid;
-      const platform = bersih(body.platform, 40);
-      const type = bersih(body.type, 40);
+      const platform = bersih(body.platform, 60);
       const serviceId = bersih(body.serviceId, 20);
       const target = bersih(body.target, 300);
       const qty = bilBulat(body.quantity);
@@ -88,19 +151,18 @@ export function buatLayananLain({ D, db, markup: markupDariSetelan = () => 0 }) 
       if (sibuk.has(kunci(uid, 'smm'))) return { ok: false, error: 'Order sebelumnya masih diproses. Tunggu sebentar.' };
       sibuk.add(kunci(uid, 'smm'));
       try {
-        const list = await panggil('/smm-services', { platform, type });
-        const svc = (Array.isArray(list) ? list : []).find((s) => String(s.id) === serviceId);
+        const svc = (await katalogFayu()).find((x) => x.id === serviceId);
         if (!svc) return { ok: false, error: 'Layanan tidak ditemukan. Muat ulang daftar layanan.' };
-        if (qty < Number(svc.min) || qty > Number(svc.max)) return { ok: false, error: `Jumlah harus antara ${svc.min} dan ${svc.max}.` };
-        const total = harga(Math.ceil(Number(svc.per_1000) * qty / 1000));
+        if (qty < svc.min || qty > svc.max) return { ok: false, error: `Jumlah harus antara ${svc.min} dan ${svc.max}.` };
+        const total = harga(Math.ceil(svc.price * qty / 1000));
         if (saldo(uid) < total) return { ok: false, error: 'Saldo tidak cukup. Silakan deposit dulu.' };
 
         potong(uid, total);
-        const rec = { id: null, uid, platform, service: svc.name, serviceId, target, quantity: qty, price: total, status: 'pending', refund: false, dibuat: Date.now() };
+        const rec = { provider: 'fayu', id: null, uid, platform, service: svc.name, serviceId, target, quantity: qty, price: total, status: 'pending', refund: false, dibuat: Date.now() };
         try {
-          const j = await panggil('/smm-order', { service_id: serviceId, target, quantity: qty });
-          rec.id = String(j.id || '');
-          rec.status = String(j.status || 'pending');
+          const j = await fayu('/order', { service: serviceId, target, quantity: qty });
+          if (!j.order) throw Object.assign(new Error(PESAN_MAAF), { jaringan: true }); // sukses tanpa ID: hasil tidak pasti
+          rec.id = String(j.order);
         } catch (e) {
           if (e.jaringan) { rec.status = 'cek'; } // hasil tidak diketahui: saldo tidak dikembalikan otomatis
           else { kembalikan(uid, total); rec.status = 'gagal'; rec.refund = true; }
@@ -118,17 +180,23 @@ export function buatLayananLain({ D, db, markup: markupDariSetelan = () => 0 }) 
     'GET /api/smm/orders': async (_b, ctx) => {
       const uid = ctx.uid;
       const milik = D.layananLain.smm.filter((o) => o.uid === uid);
-      const aktif = milik.some((o) => o.id && !['completed', 'canceled', 'refunded', 'failed', 'partial'].includes(o.status));
-      if (aktif) {
+      const aktif = milik.filter((o) => o.provider === 'fayu' && o.id && !STATUS_AKHIR.includes(o.status)).slice(-50);
+      if (aktif.length) {
         try {
-          const list = await panggil('/smm-orders', { limit: 100 });
-          for (const p of Array.isArray(list) ? list : []) {
-            const o = milik.find((x) => x.id && x.id === String(p.id));
-            if (!o) continue;
-            o.status = String(p.status || o.status);
-            if (['canceled', 'refunded', 'failed'].includes(o.status) && !o.refund) {
-              kembalikan(uid, o.price);
-              o.refund = true;
+          const ids = aktif.map((o) => o.id);
+          const j = await fayu('/status', { id: ids.join(',') });
+          const hasil = ids.length === 1 ? { [ids[0]]: j } : (j.orders || {});
+          for (const o of aktif) {
+            const p = hasil[o.id];
+            if (!p || !p.order_status) continue;
+            o.status = normStatus(p.order_status);
+            o.remains = Number(p.remains || 0);
+            if (!o.refund) {
+              if (['canceled', 'refunded', 'failed'].includes(o.status)) { kembalikan(uid, o.price); o.refund = true; }
+              else if (o.status === 'partial' && o.remains > 0 && o.remains <= o.quantity) {
+                kembalikan(uid, Math.floor(o.price * o.remains / o.quantity)); // sisa yang tidak terkirim
+                o.refund = true;
+              }
             }
           }
           db.save();

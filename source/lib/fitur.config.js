@@ -9,10 +9,10 @@ export default {
     aktif: true,
       domain: 'https://youknowhamji.danzzhost.web.id',
     ptla: 'ptla_Ezr9bhhaB4nSH0GWpBmiw58r0H5sJHPegvc1mnhtwee', // Application API Key
-    ptlc: 'ptlc_5j9Q6HKgDtne71DjdAVQ9g3sQzNqmj0CIhSsfraw6Bl'
-    /domain: 'https://yatoshi.freyapanel.mbgwowo.web.id',
-    ptla: 'PTLA_API_KEY_LO_DI_SINI', // Application API Key
-    ptlc: 'PTLC_API_KEY_LO_DI_SINI', // Client API Key
+    ptlc: 'ptlc_5j9Q6HKgDtne71DjdAVQ9g3sQzNqmj0CIhSsfraw6Bl',
+    // domain: 'https://yatoshi.freyapanel.mbgwowo.web.id',
+    // ptla: 'PTLA_API_KEY_LO_DI_SINI', // Application API Key
+    // ptlc: 'PTLC_API_KEY_LO_DI_SINI', // Client API Key
     linkGroup: 'https://t.me/+3AABdXyprf8yZWU1', // KHUSUS ADP & OWNER
 
     // PENGATURAN SERVER OTOMATIS (WAJIB DIISI BIAR GAK ERROR)

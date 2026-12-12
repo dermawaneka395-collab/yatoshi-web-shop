@@ -1,5 +1,5 @@
 'use client';
-// Halaman masuk / daftar / login Telegram.
+// Halaman masuk / daftar / login Telegram / login nomor HP (WhatsApp atau SMS).
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -10,6 +10,7 @@ const TABS = [
   { id: 'masuk', label: 'Masuk' },
   { id: 'daftar', label: 'Daftar' },
   { id: 'telegram', label: 'Telegram' },
+  { id: 'hp', label: 'Nomor HP' },
 ];
 
 export default function Masuk() {
@@ -18,6 +19,7 @@ export default function Masuk() {
   useEffect(() => {
     if (window.location.hash === '#daftar') setTab('daftar');
     if (window.location.hash === '#telegram') setTab('telegram');
+    if (window.location.hash === '#hp' || window.location.hash === '#wa') setTab('hp');
   }, []);
 
   // ---------- masuk email + sandi ----------
@@ -109,6 +111,73 @@ export default function Masuk() {
     setTgStatus('Berhasil masuk. Membuka dasbor…');
     go(r.session);
   };
+
+  // ---------- masuk lewat nomor HP (kode via WhatsApp / SMS) ----------
+  const [hpNomor, setHpNomor] = useState('');
+  const [hpSaluran, setHpSaluran] = useState('wa');
+  const [hpAktif, setHpAktif] = useState({ wa: true, sms: true });
+  const [hpToken, setHpToken] = useState(null);
+  const [hpTampil, setHpTampil] = useState('');
+  const [hpKode, setHpKode] = useState('');
+  const [hpErr, setHpErr] = useState({ nomor: '', kode: '' });
+  const [hpStatus, setHpStatus] = useState('');
+  const [hpJeda, setHpJeda] = useState(0);
+  const [hpKirim, setHpKirim] = useState(false);
+  const hpKodeRef = useRef(null);
+
+  useEffect(() => {
+    AUTH.config().then((c) => {
+      const a = c && c.loginTelepon;
+      if (!a) return;
+      setHpAktif(a);
+      if (!a.wa && a.sms) setHpSaluran('sms');
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (hpJeda <= 0) return undefined;
+    const t = setTimeout(() => setHpJeda((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [hpJeda]);
+
+  const kirimKodeHp = async (e) => {
+    if (e) e.preventDefault();
+    if (hpKirim || hpJeda > 0) return;
+    if (!/^\+?[\d\s().-]{9,20}$/.test(hpNomor.trim())) {
+      setHpErr({ nomor: 'Tulis nomor HP, contoh 0812 3456 7890.', kode: '' });
+      setHpStatus('Nomor HP belum benar.');
+      return;
+    }
+    setHpErr({ nomor: '', kode: '' });
+    setHpKirim(true);
+    setHpStatus('Mengirim kode…');
+    const r = await AUTH.mintaKodeTelepon(hpNomor, hpSaluran);
+    setHpKirim(false);
+    if (r.error) { setHpErr({ nomor: r.error, kode: '' }); setHpStatus(r.error); return; }
+    setHpToken(r.token);
+    setHpTampil(r.nomorTampil);
+    setHpKode('');
+    setHpJeda(r.jeda);
+    setHpStatus('Kode sudah dikirim lewat ' + (hpSaluran === 'sms' ? 'SMS' : 'WhatsApp') + '. Berlaku 5 menit.');
+    setTimeout(() => hpKodeRef.current?.focus(), 0);
+  };
+
+  const submitHp = async (e) => {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(hpKode.trim())) {
+      setHpErr({ nomor: '', kode: 'Kode berupa angka 6 digit.' });
+      setHpStatus('Kode yang dimasukkan belum benar.');
+      return;
+    }
+    setHpErr({ nomor: '', kode: '' });
+    setHpStatus('Memeriksa kode…');
+    const r = await AUTH.verifikasiTelepon(hpToken, hpKode.trim());
+    if (r.error) { setHpErr({ nomor: '', kode: r.error }); setHpStatus(r.error); return; }
+    setHpStatus('Berhasil masuk. Membuka dasbor…');
+    go(r.session);
+  };
+
+  const gantiNomorHp = () => { setHpToken(null); setHpKode(''); setHpErr({ nomor: '', kode: '' }); setHpStatus(''); };
 
   return (
     <div className="auth">
@@ -215,6 +284,64 @@ export default function Masuk() {
                 <div className="btn-row"><button className="btn btn--primary" type="submit">Selesaikan login</button></div>
                 <p className="form__status" role="status" id="status-telegram-2"></p>
               </form>
+            </section>
+          )}
+
+          {tab === 'hp' && (
+            <section id="panel-hp" role="tabpanel" aria-labelledby="tab-hp">
+              <h2 className="t-h2" style={{ fontSize: 'var(--t-h3)' }}>Masuk dengan nomor HP</h2>
+              <p className="muted" style={{ marginTop: 'var(--s-3)' }}>
+                Kami kirim kode 6 digit ke nomormu. Belum punya akun? Akun dibuat otomatis setelah kode benar.
+              </p>
+              {!hpAktif.wa && !hpAktif.sms ? (
+                <p className="form__status" role="status" style={{ marginTop: 'var(--s-5)' }}>Login nomor HP belum aktif. Pakai Google, email, atau Telegram dulu.</p>
+              ) : !hpToken ? (
+                <form className="form" id="form-hp" onSubmit={kirimKodeHp} noValidate style={{ marginTop: 'var(--s-5)' }}>
+                  <div className="field">
+                    <label htmlFor="hp-nomor">Nomor HP</label>
+                    <input id="hp-nomor" name="tel" type="tel" autoComplete="tel" inputMode="tel" placeholder="0812 3456 7890"
+                      aria-describedby="hp-nomor-err" aria-invalid={!!hpErr.nomor} value={hpNomor} onChange={(e) => setHpNomor(e.target.value)} />
+                    <p className="field__error" id="hp-nomor-err" hidden={!hpErr.nomor}>{hpErr.nomor}</p>
+                  </div>
+                  <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+                    <legend>Kirim kode lewat</legend>
+                    <div className="btn-row" style={{ marginTop: 'var(--s-2)' }}>
+                      {hpAktif.wa && (
+                        <label className="btn btn--secondary" style={{ cursor: 'pointer', borderColor: hpSaluran === 'wa' ? 'var(--ink)' : undefined, fontWeight: hpSaluran === 'wa' ? 600 : 400 }}>
+                          <input type="radio" name="saluran" value="wa" checked={hpSaluran === 'wa'} onChange={() => setHpSaluran('wa')} style={{ position: 'absolute', opacity: 0, pointerEvents: 'none' }} />
+                          WhatsApp
+                        </label>
+                      )}
+                      {hpAktif.sms && (
+                        <label className="btn btn--secondary" style={{ cursor: 'pointer', borderColor: hpSaluran === 'sms' ? 'var(--ink)' : undefined, fontWeight: hpSaluran === 'sms' ? 600 : 400 }}>
+                          <input type="radio" name="saluran" value="sms" checked={hpSaluran === 'sms'} onChange={() => setHpSaluran('sms')} style={{ position: 'absolute', opacity: 0, pointerEvents: 'none' }} />
+                          SMS
+                        </label>
+                      )}
+                    </div>
+                  </fieldset>
+                  <div className="btn-row"><button className="btn btn--primary" type="submit" disabled={hpKirim}>{hpKirim ? 'Mengirim…' : 'Kirim kode'}</button></div>
+                  <p className="form__status" role="status" id="status-hp">{hpStatus}</p>
+                </form>
+              ) : (
+                <form className="form" id="form-hp-kode" onSubmit={submitHp} noValidate style={{ marginTop: 'var(--s-5)' }}>
+                  <p className="otp-note">Kode dikirim ke <span className="mono">{hpTampil}</span></p>
+                  <div className="field">
+                    <label htmlFor="hp-kode">Kode 6 digit</label>
+                    <input ref={hpKodeRef} id="hp-kode" name="kode" type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" maxLength={6}
+                      aria-describedby="hp-kode-err" aria-invalid={!!hpErr.kode} value={hpKode} onChange={(e) => setHpKode(e.target.value.replace(/\D/g, ''))} />
+                    <p className="field__error" id="hp-kode-err" hidden={!hpErr.kode}>{hpErr.kode}</p>
+                  </div>
+                  <div className="btn-row">
+                    <button className="btn btn--primary" type="submit">Masuk</button>
+                    <button className="btn btn--secondary" type="button" onClick={kirimKodeHp} disabled={hpJeda > 0 || hpKirim}>
+                      {hpJeda > 0 ? 'Kirim ulang (' + hpJeda + ')' : 'Kirim ulang'}
+                    </button>
+                  </div>
+                  <p className="form__status" role="status" id="status-hp-2">{hpStatus}</p>
+                  <p className="t-small"><button className="link" type="button" onClick={gantiNomorHp} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer' }}>Ganti nomor</button></p>
+                </form>
+              )}
             </section>
           )}
 

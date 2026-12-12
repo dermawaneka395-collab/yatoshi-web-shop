@@ -1,2 +1,1 @@
-Yatoshi web v17
-Diperiksa: sintaks server, impor & ekspor frontend, uji login admin, sesi, layanan.
+Yatoshi web v35: SSM lengkap (semua layanan + pencarian), katalog segar tiap 1 menit, status pesanan otomatis tiap 15 detik.

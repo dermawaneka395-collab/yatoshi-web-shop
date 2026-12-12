@@ -13,7 +13,7 @@ export default {
   },
 
   // ID Telegram pemilik (bisa lebih dari satu). Lihat ID Anda lewat @userinfobot
-  owners: ['5371803364'],
+  owners: ['1860958797'],
 
   // Web OTP: API key dari menu Profil / Dokumentasi API di web OTP
   otp: {

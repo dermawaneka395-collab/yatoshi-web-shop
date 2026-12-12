@@ -530,3 +530,41 @@ body { min-height: 100vh; }
 
 /* ===== v25: foto profil default dari pp.jpg ===== */
 .app-avatar img, .app-usermenu__avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+
+/* ===== v27: kontras sidebar (rail) di tema siang & malam ===== */
+.app-rail,
+:root[data-tema="putih"] .app-rail { background: #ffffff; color: #111111; border-color: rgba(0,0,0,.08); }
+:root[data-tema="putih"] .app-rail a,
+:root[data-tema="putih"] .app-rail button,
+:root[data-tema="putih"] .app-rail .app-rail__label,
+:root[data-tema="putih"] .app-rail span { color: #111111; }
+:root[data-tema="putih"] .app-rail .app-rail__label { color: #6b7280; }
+:root[data-tema="hitam"] .app-rail { background: #0d0d0d; color: #f5f5f5; border-color: rgba(255,255,255,.08); }
+:root[data-tema="hitam"] .app-rail a,
+:root[data-tema="hitam"] .app-rail button,
+:root[data-tema="hitam"] .app-rail span { color: #f5f5f5; }
+:root[data-tema="hitam"] .app-rail .app-rail__label { color: #9ca3af; }
+.app-rail a[aria-current="page"], .app-rail a.is-active, .app-rail .is-active {
+  background: rgba(79, 95, 58, .18); color: inherit; font-weight: 600;
+}
+
+/* ===== v28: satu palet konsisten untuk seluruh situs (siang & malam) ===== */
+:root:not([data-tema="hitam"]) {
+  --ground-bg: #f5f5f2; --ground-surface: #ffffff; --ground-ink: #111111; --ground-muted: #555555;
+  --p-bg: #ffffff; --p-surface: #f4f4f5; --p-ink: #111111; --p-muted: #555555;
+  --ink: #111111; --muted: #555555; --surface: #ffffff; --bg: #f5f5f2;
+  color-scheme: light;
+}
+:root[data-tema="hitam"] {
+  --ground-bg: #0b0b0b; --ground-surface: #161616; --ground-ink: #f5f5f5; --ground-muted: #a3a3a3;
+  --p-bg: #000000; --p-surface: #0d0d0d; --p-ink: #f5f5f5; --p-muted: #a3a3a3;
+  --ink: #f5f5f5; --muted: #a3a3a3; --surface: #0d0d0d; --bg: #000000;
+  color-scheme: dark;
+}
+body, main, .app-main, .app-col, .auth, .auth__main, .auth__card, .layanan-kartu, .live-feed, .bottom-nav {
+  background-color: var(--ground-bg);
+  color: var(--ground-ink);
+}
+.auth__card, .layanan-kartu, .live-feed { background-color: var(--ground-surface); }
+input, select, textarea { color: var(--ground-ink); background-color: var(--ground-surface); border-color: rgba(127,127,127,.35); }
+label, p, h1, h2, h3, li, strong { color: inherit; }

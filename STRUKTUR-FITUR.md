@@ -103,3 +103,42 @@ Restart server setelah mengubah env.
 - Gmail di file ini masuk ke panel admin saat login Google atau sandi.
 - `ADMIN_EMAILS` di environment tetap dibaca, dan kedua sumber digabung.
 - Setelah mengubah file, commit, push, dan deploy ulang. Pastikan repo tetap private.
+
+## 11. Login nomor HP (WhatsApp / SMS)
+- Halaman `/masuk`, tab **Nomor HP** (tautan langsung: `/masuk#hp`).
+- Pengguna isi nomor, pilih WhatsApp atau SMS, lalu memasukkan kode 6 digit. Akun dibuat otomatis kalau nomor belum terdaftar (kunci akun: `wa_<nomor>`).
+- Env: `FONNTE_TOKEN` (WhatsApp, fonnte.com) dan/atau `ZENZIVA_USERKEY` + `ZENZIVA_PASSKEY` (SMS, zenziva.id). Saluran yang kuncinya kosong otomatis disembunyikan di halaman masuk.
+- Keamanan: kode disimpan sebagai hash, berlaku 5 menit, sekali pakai, maksimal 5 salah ketik per kode, jeda 60 detik dan maksimal 5 kode/jam per nomor, maksimal 10 permintaan/jam per IP.
+- Kode: `source/lib/webapi.js` (`mintaKodeTelepon`, `verifikasiTelepon`), klien di `lib/client-auth.js`, tampilan di `components/masuk/Masuk.jsx`.
+- Catatan SMS: panggilan API Zenziva memakai endpoint reguler. Cocokkan dengan dokumentasi akun Zenziva kamu sebelum dipakai.
+
+## 12. Ubah saldo lewat username / ID / email / nomor HP
+- Bot (owner): `/addsaldo @username 10000`, `/kurangsaldo @username 10000`, `/cekuser @username`. Rujukan bisa @username Telegram, ID, email akun web, atau nomor HP.
+- Panel admin → Pengguna → kartu **Ubah saldo cepat** (akun website dan akun bot sama-sama bisa).
+- Pencarian ada di `cariUser` (`source/lib/core.js`). Nama kembar ditolak dan diminta pakai ID.
+
+## 13. Bot Telegram (webhook otomatis)
+- Kalau `TG_WEBHOOK_URL` kosong tapi `APP_URL` berawalan `https://`, bot memakai webhook `APP_URL/tg/webhook`.
+- Penjaga tiap 3 menit: webhook hilang dipasang ulang; kalau Telegram gagal mengantar update, bot pindah ke long-polling.
+- Bot diam setelah deploy biasanya karena dua instance memakai token yang sama (log: `409`). Pastikan hanya satu proses yang jalan.
+
+## 14. Ikon situs (profil di Google)
+- File di `public/`: `favicon.ico`, `icon-48/96/192/512.png`, `apple-touch-icon.png`. Diatur di `app/layout.js` dan `app/manifest.js`.
+- `public/robots.txt` lama (`Disallow: /`) dihapus. Robots dibuat `app/robots.js`.
+- Ikon di Google butuh beberapa hari sampai minggu setelah dicrawl ulang. Minta indeks ulang di Search Console.
+
+## 15. SSM memakai Fayu Pedia
+- Halaman `/layanan/ssm` sekarang mengambil katalog dan mengirim order ke Fayu Pedia (`source/lib/layanan-lain.js`). Topup game dan OTP WhatsApp tetap ditznesia.
+- Env: `FAYUPEDIA_API_ID` dan `FAYUPEDIA_API_KEY` (opsional `FAYUPEDIA_BASE`, default `https://fayupedia.id/api`).
+- Platform diambil dari kata pertama kategori ("Instagram Followers" -> Instagram). Hanya layanan tipe `default` (target + jumlah) yang tampil.
+- Harga jual = harga Fayu per 1.000 + `LAYANAN_MARKUP_PERSEN` (default 20).
+- Saldo dipotong dulu. Ditolak Fayu -> saldo kembali. Koneksi putus -> status `cek`, saldo tidak dikembalikan otomatis. Status `canceled/refunded/failed` -> refund penuh; `partial` -> refund sebesar bagian yang tidak terkirim.
+- Order SSM lama (ditznesia) tetap tampil di riwayat tapi statusnya tidak diperbarui lagi.
+- Saldo Fayu habis -> order gagal dan log server mencatat `SALDO PROVIDER KURANG`.
+
+## 16. Suntik Sosmed di bot Telegram (Fayu Pedia)
+- Menu utama bot punya tombol **📣 SUNTIK SOSMED**. Kode: `source/lib/sosmed.js`, disambungkan di `source/lib/core.js`.
+- Memakai env yang sama dengan web: `FAYUPEDIA_API_ID`, `FAYUPEDIA_API_KEY`, `LAYANAN_MARKUP_PERSEN`. Kalau kosong, menu menampilkan "belum diaktifkan".
+- Endpoint: `POST https://fayupedia.id/api/{services,order,status,balance}` (form-urlencoded, `api_id` + `api_key`).
+- Status dibaca dari `order_status`. Ditolak provider -> saldo kembali dan owner diberi tahu bila penyebabnya saldo Fayu kurang. `canceled/failed/refunded` -> refund penuh, `partial` -> refund bagian yang tidak terkirim. Pemantau jalan tiap 60 detik.
+- Perintah owner: `/smm saldo` (cek saldo Fayu), `/smm order`, `/smm sukses KODE`, `/smm gagal KODE`, `/smm refresh`.

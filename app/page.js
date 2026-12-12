@@ -4,7 +4,7 @@ import Bootstrap from '../components/home/Bootstrap.jsx';
 
 export const metadata = {
   title: 'Yatoshi Shop id: nomor OTP dan produk digital, otomatis 24 jam',
-  description: ' layanan Beli nomor OTP untuk WhatsApp, Telegram, Shopee dan aplikasi lain dari 8 server. Deposit QRIS, kode OTP masuk otomatis ke dasbor. otp fast,murah,aman dan terpercaya🚀❗',
+  description: 'Beli nomor OTP untuk WhatsApp, Telegram, Shopee dan aplikasi lain dari 8 server. Deposit QRIS, kode OTP masuk otomatis ke dasbor. otp fast,murah,aman dan terpercaya🚀❗',
 };
 
 // Sel QR dekoratif (aria-hidden) sama seperti blok .dash-qr / .deposit__qr di prototipe.

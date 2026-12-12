@@ -333,7 +333,7 @@ export function buatBot({ pengirim, core, webApi, setting, tampilan, opsi, root 
       if (!r?.error) core.seen(m.chat.id, nameOf(m.from), m.from?.username);
       if (r?.error) await send(m.chat.id, { text: '⚠️ ' + r.error, buttons: [core.home] });
       else if (start) await sambut(m.chat.id, m.from, r);
-      else if (r?.text) await send(m.chat.id, r);
+      else if (r?.text) await send(m.chat.id, { ...r, buttons: r.buttons && r.buttons.length ? r.buttons : [core.home] }); // selalu ada tombol Menu
       return;
     }
     if (u.callback_query) {
@@ -377,22 +377,46 @@ export function buatBot({ pengirim, core, webApi, setting, tampilan, opsi, root 
     core.start();
 
     // ---------- Webhook atau long-polling ----------
-    // Kalau ada URL publik (tunnel/hosting), pakai webhook: Telegram mengirim
-    // update ke server ini, jadi tidak bentrok dengan instance bot lain.
-    // Kalau tidak ada, balik ke long-polling seperti biasa.
-    const hookUrl = process.env.TG_WEBHOOK_URL || '';
+    // Webhook dipakai kalau ada URL publik: Telegram mengirim update ke server ini, jadi tidak
+    // bentrok (error 409) dengan instance bot lain saat deploy/restart. URL diambil dari
+    // TG_WEBHOOK_URL, atau otomatis dari APP_URL + /tg/webhook. Set TG_MODE=polling untuk memaksa long-polling.
+    const WEBHOOK_SECRET = process.env.TG_WEBHOOK_SECRET || 'yatoshi-webhook-secret';
+    const appUrl = String(process.env.APP_URL || '').replace(/\/$/, '');
+    const hookUrl = process.env.TG_MODE === 'polling' ? '' : (process.env.TG_WEBHOOK_URL || (/^https:\/\//.test(appUrl) ? appUrl + '/tg/webhook' : ''));
+
+    const poll = async () => {
+      await tg('deleteWebhook', { drop_pending_updates: false }).catch(() => {});
+      console.log('[Telegram] mode long-polling.');
+      let offset = 0;
+      for (;;) {
+        try {
+          const ups = await tg('getUpdates', { offset, timeout: 25, allowed_updates: ['message', 'callback_query'] }, 40000);
+          for (const u of ups) {
+            offset = u.update_id + 1;
+            handleUpdate(u).catch((e) => console.error('[update]', e.message));
+          }
+        } catch (e) {
+          if (e.code === 409) console.error('[Telegram] bot ini sedang dijalankan di tempat lain (409), matikan salah satunya.');
+          else if (e.code === 401) {
+            console.error('[Telegram] token salah. Periksa TG_BOT_TOKEN.');
+            process.exit(1);
+          } else console.error('[Telegram] koneksi:', e.message);
+          await sleep(3000);
+        }
+      }
+    };
+
     if (hookUrl) {
-      const WEBHOOK_SECRET = process.env.TG_WEBHOOK_SECRET || 'yatoshi-webhook-secret';
-      // DNS tunnel baru dibuat biasanya butuh 1-2 menit sampai bisa di-resolve
-      // dari luar. Coba berkali-kali dengan jeda makin panjang.
+      const pasang = () => tg('setWebhook', {
+        url: hookUrl,
+        secret_token: WEBHOOK_SECRET,
+        allowed_updates: ['message', 'callback_query'],
+        drop_pending_updates: false,
+      }).then((r) => r !== false);
+      // DNS tunnel/domain baru kadang butuh 1-2 menit; coba berkali-kali dengan jeda makin panjang.
       let ok = false;
       for (let i = 1; i <= 15 && !ok; i++) {
-        ok = await tg('setWebhook', {
-          url: hookUrl,
-          secret_token: WEBHOOK_SECRET,
-          allowed_updates: ['message', 'callback_query'],
-          drop_pending_updates: false,
-        }).then((r) => r !== false).catch((e) => {
+        ok = await pasang().catch((e) => {
           console.error(`[Telegram] setWebhook gagal (percobaan ${i}/15):`, e.message);
           return false;
         });
@@ -400,29 +424,35 @@ export function buatBot({ pengirim, core, webApi, setting, tampilan, opsi, root 
       }
       if (ok) {
         console.log(`[Telegram] webhook aktif: ${hookUrl}`);
+        // Penjaga: tiap 3 menit cek apakah Telegram benar-benar bisa mengantar update.
+        // - webhook hilang/berubah -> dipasang lagi
+        // - Telegram melaporkan error mengantar (URL salah, 4xx/5xx) -> pindah ke long-polling
+        //   supaya bot tidak diam.
+        let pindah = false;
+        const jaga = setInterval(async () => {
+          if (pindah) return;
+          try {
+            const info = await tg('getWebhookInfo', {});
+            if (info.url !== hookUrl) {
+              console.error('[Telegram] webhook berubah/hilang, dipasang ulang. Sekarang:', info.url || '(kosong)');
+              await pasang();
+              return;
+            }
+            const baru = info.last_error_date && Date.now() / 1000 - info.last_error_date < 300;
+            if (baru && Number(info.pending_update_count || 0) > 0) {
+              console.error('[Telegram] webhook gagal mengantar update:', info.last_error_message, '| pindah ke long-polling.');
+              pindah = true;
+              clearInterval(jaga);
+              poll();
+            }
+          } catch (e) { console.error('[Telegram] cek webhook:', e.message); }
+        }, 180000);
+        jaga.unref?.();
         return;
       }
       console.error('[Telegram] webhook gagal dipasang, balik ke long-polling.');
     }
-    await tg('deleteWebhook', { drop_pending_updates: false }).catch(() => {});
-    console.log('[Telegram] mode long-polling.');
-    let offset = 0;
-    for (;;) {
-      try {
-        const ups = await tg('getUpdates', { offset, timeout: 25, allowed_updates: ['message', 'callback_query'] }, 40000);
-        for (const u of ups) {
-          offset = u.update_id + 1;
-          handleUpdate(u).catch((e) => console.error('[update]', e.message));
-        }
-      } catch (e) {
-        if (e.code === 409) console.error('[Telegram] bot ini sedang dijalankan di tempat lain, matikan salah satunya.');
-        else if (e.code === 401) {
-          console.error('[Telegram] token salah. Periksa telegram.token di setting.js');
-          process.exit(1);
-        } else console.error('[Telegram] koneksi:', e.message);
-        await sleep(3000);
-      }
-    }
+    await poll();
   }
 
   return { handleUpdate, start };

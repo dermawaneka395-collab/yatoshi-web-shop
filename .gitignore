@@ -1,3 +1,9 @@
 node_modules/
 .next/
 *.log
+
+# rahasia: jangan pernah di-push
+.env*
+!.env.production.example
+*.zip
+source/data/

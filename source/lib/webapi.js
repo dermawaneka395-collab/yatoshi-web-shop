@@ -237,6 +237,127 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
     return { token: t, uid, nama, role: userWeb(uid).role };
   }
 
+  // ---------- login lewat nomor HP (kode via WhatsApp atau SMS)
+  // Alur: /api/auth/telepon/minta -> kode 6 digit dikirim -> /api/auth/telepon/verifikasi.
+  // Kode tidak disimpan polos (hanya hash + salt), berlaku 5 menit, sekali pakai,
+  // maksimal 5 salah ketik per kode. Akun dibuat otomatis kalau nomor belum terdaftar.
+  // Kunci pengirim dibaca dari environment, tidak boleh ditulis di kode:
+  //   WhatsApp: FONNTE_TOKEN (fonnte.com)
+  //   SMS:      ZENZIVA_USERKEY dan ZENZIVA_PASSKEY (zenziva.id)
+  const TELTTL = 5 * 60 * 1000;
+  const TELLOGIN = buatSesiStore(dataFile, 'tel-login.json', TELTTL);   // token -> { dibuat, nomor, saluran, salt, hash, salah }
+  const TELJEDA = new Map();   // nomor -> { terakhir, kali: [waktu...] }
+
+  const saluranTelepon = () => ({
+    wa: !!process.env.FONNTE_TOKEN,
+    sms: !!(process.env.ZENZIVA_USERKEY && process.env.ZENZIVA_PASSKEY),
+  });
+
+  // 0812-3456-789 / +62 812 3456 789 / 62812... -> 628123456789. Nomor luar negeri harus pakai +kode negara.
+  function normalisasiNomor(mentah) {
+    const asli = String(mentah || '').trim();
+    const plus = asli.startsWith('+');
+    let d = asli.replace(/\D/g, '');
+    if (!d) return null;
+    if (!plus) {
+      if (d.startsWith('0')) d = '62' + d.slice(1);
+      else if (d.startsWith('8')) d = '62' + d;
+    }
+    if (d.startsWith('62')) return /^628\d{8,12}$/.test(d) ? d : null;
+    return plus && /^[1-9]\d{9,14}$/.test(d) ? d : null;
+  }
+  const samarkanNomor = (n) => '+' + n.slice(0, 4) + '•'.repeat(Math.max(2, n.length - 7)) + n.slice(-3);
+  const hashKode = (kode, salt) => crypto.createHash('sha256').update(salt + ':' + kode).digest('hex');
+
+  async function kirimKodeTelepon(nomor, saluran, kode) {
+    const teks = `${kode} adalah kode masuk Yatoshi Shop ID kamu. Berlaku 5 menit. Jangan bagikan kode ini ke siapa pun.`;
+    try {
+      if (saluran === 'wa') {
+        const res = await fetch('https://api.fonnte.com/send', {
+          method: 'POST',
+          headers: { Authorization: process.env.FONNTE_TOKEN },
+          body: new URLSearchParams({ target: nomor, message: teks }),
+          signal: AbortSignal.timeout(10000),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (j && j.status === true) return { ok: true };
+        console.error('[login-hp][wa] gagal:', JSON.stringify(j).slice(0, 300));
+        return { error: 'Kode WhatsApp belum bisa dikirim. Coba lagi atau pakai SMS.' };
+      }
+      const res = await fetch('https://console.zenziva.net/reguler/api/sendsms/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userkey: process.env.ZENZIVA_USERKEY, passkey: process.env.ZENZIVA_PASSKEY, to: nomor, message: teks }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (String(j.status) === '1') return { ok: true };
+      console.error('[login-hp][sms] gagal:', JSON.stringify(j).slice(0, 300));
+      return { error: 'Kode SMS belum bisa dikirim. Coba lagi atau pakai WhatsApp.' };
+    } catch (e) {
+      console.error('[login-hp] error kirim:', e.message);
+      return { error: 'Pengirim kode sedang bermasalah. Coba beberapa saat lagi.' };
+    }
+  }
+
+  async function mintaKodeTelepon({ nomor: mentah, saluran: pilih }, ip) {
+    const nomor = normalisasiNomor(mentah);
+    if (!nomor) return { error: 'Nomor HP belum benar. Contoh: 0812 3456 7890.' };
+    const saluran = pilih === 'sms' ? 'sms' : 'wa';
+    if (!saluranTelepon()[saluran]) {
+      return { error: saluran === 'sms' ? 'Kode lewat SMS belum aktif. Pilih WhatsApp.' : 'Kode lewat WhatsApp belum aktif. Pilih SMS.' };
+    }
+    const kini = Date.now();
+    const j = TELJEDA.get(nomor) || { terakhir: 0, kali: [] };
+    j.kali = j.kali.filter((t) => kini - t < 3600000);
+    if (kini - j.terakhir < 60000) {
+      return { error: `Tunggu ${Math.ceil((60000 - (kini - j.terakhir)) / 1000)} detik sebelum minta kode lagi.` };
+    }
+    if (j.kali.length >= 5) return { error: 'Terlalu sering minta kode untuk nomor ini. Coba lagi dalam 1 jam.' };
+    if (kenaBatas('telkode|' + ip, 10, 3600000)) return { error: 'Terlalu banyak permintaan kode dari jaringan ini. Coba lagi nanti.' };
+    j.terakhir = kini; j.kali.push(kini);
+    if (TELJEDA.size > 5000) TELJEDA.clear();
+    TELJEDA.set(nomor, j);
+
+    const kode = String(crypto.randomInt(100000, 1000000));
+    const kirim = await kirimKodeTelepon(nomor, saluran, kode);
+    if (kirim.error) return { error: kirim.error };
+    const token = tokenBaru();
+    const salt = crypto.randomBytes(8).toString('hex');
+    TELLOGIN.set(token, { dibuat: kini, nomor, saluran, salt, hash: hashKode(kode, salt), salah: 0 });
+    return { token, nomorTampil: samarkanNomor(nomor), saluran, berlaku: TELTTL / 1000, jeda: 60 };
+  }
+
+  function verifikasiTelepon({ token, kode }) {
+    const t = String(token || '');
+    const r = TELLOGIN.get(t);
+    if (!r || Date.now() - r.dibuat > TELTTL) { TELLOGIN.delete(t); return { error: 'Kode sudah kedaluwarsa. Minta kode baru.' }; }
+    const cek = String(kode || '').trim();
+    const a = Buffer.from(hashKode(cek, r.salt), 'hex');
+    const b = Buffer.from(r.hash, 'hex');
+    if (!/^\d{6}$/.test(cek) || !crypto.timingSafeEqual(a, b)) {
+      r.salah = (r.salah || 0) + 1;
+      if (r.salah >= 5) { TELLOGIN.delete(t); return { error: 'Terlalu banyak salah. Minta kode baru.' }; }
+      TELLOGIN.set(t, r);
+      return { error: `Kode salah. Sisa percobaan ${5 - r.salah}.` };
+    }
+    TELLOGIN.delete(t); // sekali pakai
+    const email = 'wa_' + r.nomor;
+    let akun = D.webAccounts[email];
+    if (!akun) {
+      const uid = 'web_' + crypto.randomBytes(6).toString('hex');
+      const nama = 'Pengguna ' + r.nomor.slice(-4);
+      D.users[uid] = D.users[uid] || { id: uid, name: nama, balance: 0, joined: Date.now(), spent: 0 };
+      if (setuju) setuju(uid);
+      akun = D.webAccounts[email] = { uid, sandi: null, nama, dibuat: Date.now(), telegram: null, telepon: r.nomor, via: 'telepon' };
+      db.save();
+    }
+    const sesiBaru = tokenBaru();
+    const role = userWeb(akun.uid).role;
+    SESSIONS.set(sesiBaru, { uid: akun.uid, email, dibuat: Date.now(), role });
+    return { token: sesiBaru, uid: akun.uid, nama: D.users[akun.uid]?.name || akun.nama, role };
+  }
+
   // ---------- katalog
   const serverList = () => (setting.servers || []).filter((s) => s.aktif !== false).map((s) => ({
     id: String(s.id), nama: s.nama, tanpaNegara: !!s.tanpaNegara, negaraDefault: s.negaraDefault || 'id',
@@ -371,6 +492,8 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
         email,
         nama: a.nama || u.name || 'Pengguna',
         telegram: a.telegram ? String(a.telegram) : '',
+        username: u.username || '',
+        telepon: a.telepon || '',
         saldo: Number(u.balance || 0),
         order: orders.length,
         belanja: orders.filter((o) => o.status === 'success').reduce((n, o) => n + Number(o.price || 0), 0),
@@ -385,6 +508,8 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
         email: '',
         nama: u.name || 'Pengguna bot',
         telegram: String(u.id),
+        username: u.username || '',
+        telepon: '',
         saldo: Number(u.balance || 0),
         order: Object.values(D.orders).filter((o) => o.user === u.id).length,
         belanja: Object.values(D.orders).filter((o) => o.user === u.id && o.status === 'success').reduce((n, o) => n + Number(o.price || 0), 0),
@@ -392,7 +517,7 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
         role: (setting.owners || []).map(String).includes(String(u.id)) ? 'admin' : 'customer',
       }));
     const semua = [...akun, ...bot];
-    const hasil = key ? semua.filter((u) => (u.nama + ' ' + u.email + ' ' + u.telegram + ' ' + u.uid).toLowerCase().includes(key)) : semua;
+    const hasil = key ? semua.filter((u) => (u.nama + ' ' + u.email + ' ' + u.telegram + ' ' + u.uid + ' ' + (u.username || '') + ' ' + (u.telepon || '')).toLowerCase().includes(key)) : semua;
     return hasil.sort((a, b) => b.saldo - a.saldo).slice(0, 200);
   }
 
@@ -732,6 +857,7 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
         layananPopuler: setting.layananPopuler || [],
         channel: tampilan.channel || '',
         owner: tampilan.owner || '',
+        loginTelepon: saluranTelepon(),
       };
     },
 
@@ -810,6 +936,20 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
 
     'POST /api/auth/telegram/verifikasi': async (body) => {
       const r = verifikasiTelegram(body);
+      if (r.error) return { ok: false, error: r.error };
+      return { ok: true, ...r };
+    },
+
+    'POST /api/auth/telepon/minta': async (body, ctx) => {
+      const h = ctx.req?.headers || {};
+      const ip = String(h['cf-connecting-ip'] || h['x-forwarded-for'] || 'anon').split(',')[0].trim();
+      const r = await mintaKodeTelepon(body, ip);
+      if (r.error) return { ok: false, error: r.error };
+      return { ok: true, ...r };
+    },
+
+    'POST /api/auth/telepon/verifikasi': async (body) => {
+      const r = verifikasiTelepon(body);
       if (r.error) return { ok: false, error: r.error };
       return { ok: true, ...r };
     },
@@ -963,7 +1103,21 @@ export function buatWebApi({ core, D, db, setting, tampilan, dataFile, root, onT
 
     'POST /api/admin/saldo': async (body, ctx) => {
       if (ctx.role !== 'admin') return { ok: false, error: 'Khusus admin.' };
-      const r = saldoAdmin(body.uid, body.nominal);
+      // Boleh pakai uid langsung, atau "rujukan": @username Telegram / ID / email / nomor HP.
+      let uid = body.uid;
+      if (!uid && body.rujukan) {
+        const c = core.cariUser(body.rujukan);
+        if (c.error) return { ok: false, error: c.error };
+        uid = c.id;
+      }
+      const r = saldoAdmin(uid, body.nominal);
+      if (!r.error && D.users[String(uid)]) {
+        const u = D.users[String(uid)];
+        r.username = u.username || '';
+        // Beri tahu pemilik akun Telegram lewat bot (akun web murni tidak punya chat, kegagalan diabaikan).
+        const n = Math.round(Number(body.nominal));
+        try { core.__bridge?.notify?.(String(uid), { text: `${n > 0 ? '✅ Saldo ditambah' : '➖ Saldo dikurangi'} ${Math.abs(n).toLocaleString('id-ID')} oleh admin.\nSaldo sekarang: *${r.saldo.toLocaleString('id-ID')}*` }); } catch { /* abaikan */ }
+      }
       if (r.error) return { ok: false, error: r.error };
       return { ok: true, ...r };
     },

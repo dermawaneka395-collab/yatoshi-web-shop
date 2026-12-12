@@ -173,6 +173,19 @@ export default function Admin() {
     muatPengguna(qPengguna);
   };
 
+  // ---------- tambah/kurangi saldo lewat username / ID / email / nomor HP ----------
+  const saldoCepat = async (rujukan, nominalMentah, arah) => {
+    const n = Math.round(Number(String(nominalMentah).replace(/\D/g, '')) * arah);
+    if (!String(rujukan || '').trim()) { toast('Tulis username, ID, email, atau nomor HP.'); return false; }
+    if (!n) { toast('Nominal tidak valid.'); return false; }
+    const r = await AUTH.api('/api/admin/saldo', { method: 'POST', body: JSON.stringify({ rujukan: String(rujukan).trim(), nominal: n }) });
+    if (!r.ok) { toast(r.error || 'Gagal mengubah saldo.'); return false; }
+    toast('Saldo ' + r.nama + (r.username ? ' (@' + r.username + ')' : '') + ' sekarang ' + rupiah(r.saldo) + '.');
+    await muatStatistik();
+    muatPengguna(qPengguna);
+    return true;
+  };
+
   // ---------- ekspor CSV pengguna ----------
   const ekspor = () => {
     const rows = [['uid', 'email', 'nama', 'telegram', 'saldo', 'order', 'belanja', 'gabung', 'role']];
@@ -318,7 +331,7 @@ export default function Admin() {
   return (
     <AppShell title="Panel admin" railLabel="Menu admin" rail={rail} foot={foot} session={session} balance={saldo}>
       <Ringkasan aktif={view === 'ringkasan'} stat={stat} order={order} onView={pilihView} />
-      <Pengguna aktif={view === 'pengguna'} rows={pengguna} q={qPengguna} onCari={cariPengguna} onSaldo={ubahSaldo} onEkspor={ekspor} />
+      <Pengguna aktif={view === 'pengguna'} rows={pengguna} q={qPengguna} onCari={cariPengguna} onSaldo={ubahSaldo} onSaldoCepat={saldoCepat} onEkspor={ekspor} />
       <Order aktif={view === 'order'} rows={order} status={statusOrder} q={qOrder} onStatus={ubahStatusOrder} onCari={cariOrder} />
       <Deposit aktif={view === 'deposit'} rows={deposit} status={statusDeposit} q={qDeposit} onStatus={ubahStatusDeposit} onCari={cariDeposit} />
       <Produk aktif={view === 'produk'} servers={(stat && stat.server) || []} />
